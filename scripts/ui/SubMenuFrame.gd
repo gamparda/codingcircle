@@ -20,7 +20,7 @@ func setup(title_text: String, subtitle_text: String) -> VBoxContainer:
 	frame.content_margin_left = 34
 	frame.content_margin_right = 34
 	frame.content_margin_top = 26
-	frame.content_margin_bottom = 30
+	frame.content_margin_bottom = 44 # the bottom rim is heavier than the top: room for the buttons
 	add_theme_stylebox_override("panel", frame)
 	UIKit.display(title, 32, UIKit.GOLD)
 	title.add_theme_color_override("font_outline_color", Color(0.1, 0.05, 0.02, 0.95))

@@ -20,7 +20,7 @@ static func panel(main, parent: Node, name: String, bounds: Rect2, padding: int 
 	# The lobby's iron-bound board (its rim drawn just outside the bounds).
 	var frame := UIKit.frame_box().duplicate() as StyleBoxTexture
 	frame.content_margin_left = padding; frame.content_margin_right = padding
-	frame.content_margin_top = padding; frame.content_margin_bottom = padding + 6
+	frame.content_margin_top = padding; frame.content_margin_bottom = padding + 20 # the bottom rim is the heavier one
 	box.add_theme_stylebox_override("panel",frame); parent.add_child(box)
 	UIKit.reveal(box,0.28,10.0)
 	var content := VBoxContainer.new(); content.add_theme_constant_override("separation",12); box.add_child(content)
@@ -54,6 +54,9 @@ static func empty_state(parent: Node, glyph: String, title: String, note: String
 ## The bottom row of a dialog: quiet actions on the left, the main action on the right (add_child order).
 ## A spacer between them is added by `footer_spacer`.
 static func footer(parent: Node, name: String = "DialogFooter") -> HBoxContainer:
+	# A little air between the content and the dialog's actions.
+	var gap := Control.new(); gap.name = name + "Gap"; gap.custom_minimum_size.y = UIKit.SPACE_XS; gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(gap)
 	var row := HBoxContainer.new(); row.name = name
 	row.add_theme_constant_override("separation", UIKit.SPACE_M)
 	parent.add_child(row)
