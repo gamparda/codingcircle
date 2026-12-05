@@ -3,6 +3,7 @@ extends PanelContainer
 
 const UIKit = preload("res://scripts/ui/UIKit.gd")
 const Localization = preload("res://scripts/Localization.gd")
+const TOOL_HEIGHT := 46
 
 var main
 var category := 0
@@ -40,7 +41,7 @@ func setup(owner_main, growth_level: int, origin_reference: Dictionary = {}) -> 
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 8)
 	add_child(column)
-	column.add_child(_label(Localization.text("유닛 상세 스탯"), 26, UIKit.TEXT))
+	column.add_child(_label(Localization.text("유닛 상세 스탯"), UIKit.FONT_TITLE, UIKit.GOLD))
 	var basis := "진영별 성장 반영 · 일시적인 지원·장판 효과 제외" if growth_levels[0] > 0 or growth_levels[1] > 0 else "기본 병력 수치 · 일시적인 지원·장판 효과 제외"
 	var pause_hint := "전투 일시정지 중" if main.local_ai_mode else "온라인 전투는 계속 진행됩니다"
 	column.add_child(_label("%s · DPS는 공격력 ÷ 공격 간격 · %s" % [basis, pause_hint], 14, UIKit.TEXT_MUTED))
@@ -54,7 +55,7 @@ func setup(owner_main, growth_level: int, origin_reference: Dictionary = {}) -> 
 		button.tooltip_text = "분류를 다시 선택하면 읽던 설명으로 돌아갑니다. 검색·진영·출전 조건을 바꾸면 처음부터 표시합니다."
 		button.toggle_mode = true
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.custom_minimum_size.y = 48
+		button.custom_minimum_size.y = 44
 		button.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 		UIKit.style_button(button, UIKit.TEAL, false, 16)
 		UIKit.restyle_tab(button) # the pressed (chosen) category gets the gold edge
@@ -62,44 +63,38 @@ func setup(owner_main, growth_level: int, origin_reference: Dictionary = {}) -> 
 		tab_row.add_child(button)
 		tabs.append(button)
 		focus_controls.append(button)
+	# One toolbar row: side scope, deck filter, search, clear, reset. The cards get the height back.
 	var search_row := HBoxContainer.new()
+	search_row.name = "StatsToolbar"
 	search_row.add_theme_constant_override("separation", 8)
 	column.add_child(search_row)
+	var filter_row := search_row
 	search = LineEdit.new()
 	search.name = "StatsSearch"
 	search.placeholder_text = "이름·효과 검색 · Ctrl+F"
 	search.tooltip_text = "현재 분류에서 이름과 설명을 검색합니다. 띄어쓴 단어를 모두 포함하는 항목을 표시합니다."
 	search.max_length = 80
 	search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	search.custom_minimum_size = Vector2(0, 58)
+	search.custom_minimum_size = Vector2(0, TOOL_HEIGHT)
 	search.text_changed.connect(func(_text: String): _refresh())
-	search_row.add_child(search)
-	focus_controls.append(search)
 	clear = Button.new()
 	clear.name = "ClearStatsSearch"
 	clear.text = "지우기"
-	clear.custom_minimum_size = Vector2(100, 58)
+	clear.custom_minimum_size = Vector2(88, TOOL_HEIGHT)
 	clear.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 	UIKit.style_button(clear, UIKit.ACCENT)
 	clear.pressed.connect(func(): search.text = ""; _refresh(); search.grab_focus())
-	search_row.add_child(clear)
-	focus_controls.append(clear)
 	reset = Button.new()
 	reset.name = "ResetStatsView"
-	reset.text = "조건 초기화"
+	reset.text = "초기화"
 	reset.tooltip_text = "검색어·진영·출전 필터와 분류별 읽던 위치를 지우고 병력 분류의 처음으로 돌아갑니다."
-	reset.custom_minimum_size = Vector2(130, 58)
+	reset.custom_minimum_size = Vector2(96, TOOL_HEIGHT)
 	reset.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 	UIKit.style_button(reset, UIKit.ACCENT)
 	reset.pressed.connect(_reset_view)
-	search_row.add_child(reset)
-	focus_controls.append(reset)
-	var filter_row := HBoxContainer.new()
-	filter_row.add_theme_constant_override("separation", 8)
-	column.add_child(filter_row)
 	scope = OptionButton.new()
 	scope.name = "StatsSideScope"
-	scope.custom_minimum_size = Vector2(210, 58)
+	scope.custom_minimum_size = Vector2(180, TOOL_HEIGHT)
 	scope.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 	for title in ["%s 진영" % side_names[0], "%s 진영" % side_names[1], "양쪽 비교", "공통 출전", "%s 전용 출전" % side_names[0], "%s 전용 출전" % side_names[1]]:
 		scope.add_item(title)
@@ -111,27 +106,40 @@ func setup(owner_main, growth_level: int, origin_reference: Dictionary = {}) -> 
 	for index in range(1, scope.item_count):
 		scope.set_item_disabled(index, not deck_known[0] or not deck_known[1])
 	UIKit.style_button(scope, UIKit.TEAL)
-	scope.item_selected.connect(func(_index: int): _refresh())
+	scope.item_selected.connect(func(_index: int): _refresh(); _resize_grid())
 	filter_row.add_child(scope)
 	focus_controls.append(scope)
 	deck_only = CheckBox.new()
 	deck_only.name = "StatsDeckOnly"
 	deck_only.text = "%s 출전 덱만" % side_names[0]
 	deck_only.tooltip_text = "이번 전투의 출전 구성만 표시합니다. 네크로맨서의 해골도 함께 표시합니다."
-	deck_only.custom_minimum_size.y = 58
+	deck_only.custom_minimum_size.y = TOOL_HEIGHT
 	deck_only.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 	deck_only.focus_mode = Control.FOCUS_ALL
 	deck_only.add_theme_stylebox_override("focus", UIKit.button_styles(UIKit.TEAL, false)["focus"])
 	deck_only.toggled.connect(func(_pressed: bool): _refresh())
 	filter_row.add_child(deck_only)
 	focus_controls.append(deck_only)
-	count = _label("", 14, UIKit.TEXT_MUTED)
-	count.name = "StatsResultCount"
-	count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	filter_row.add_child(count)
-	deck_hint = _label("", 14, UIKit.TEXT_MUTED)
+	# Keep the Tab order the same as before: search, clear, reset, then the filters.
+	search_row.add_child(search)
+	search_row.add_child(clear)
+	search_row.add_child(reset)
+	focus_controls.erase(scope); focus_controls.erase(deck_only)
+	focus_controls.append(search); focus_controls.append(clear); focus_controls.append(reset)
+	focus_controls.append(scope); focus_controls.append(deck_only)
+	# What the filters left: the deck breakdown on the left, the count on the right.
+	var info_row := HBoxContainer.new()
+	info_row.add_theme_constant_override("separation", 12)
+	column.add_child(info_row)
+	deck_hint = _label("", 13, UIKit.TEXT_MUTED)
 	deck_hint.name = "StatsDeckBasis"
-	column.add_child(deck_hint)
+	deck_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info_row.add_child(deck_hint)
+	count = _label("", 13, UIKit.GOLD)
+	count.name = "StatsResultCount"
+	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	count.autowrap_mode = TextServer.AUTOWRAP_OFF
+	info_row.add_child(count)
 	scroll = ScrollContainer.new()
 	scroll.name = "UnitStatsScroll"
 	scroll.tooltip_text = "휠·터치로 스크롤 · PageUp/PageDown으로 이동 · Home/End로 처음/끝 이동"
@@ -184,7 +192,7 @@ func setup(owner_main, growth_level: int, origin_reference: Dictionary = {}) -> 
 			if int(card.get_meta("category")) == int(reference.category) and String(card.get_meta("kind", "")) == String(reference.kind):
 				view_state["anchor"] = String(card.get_meta("position_id"))
 				view_state["offset"] = 0.0
-				card.add_theme_stylebox_override("panel", UIKit.with_margins(UIKit.panel_box(UIKit.GOLD, 12, 0.0), 14, 12))
+				card.add_theme_stylebox_override("panel", UIKit.with_margins(UIKit.panel_box(UIKit.GOLD, 10, 0.0), 12, 8))
 				break
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 12)
@@ -393,7 +401,7 @@ func _label(text: String, font_size: int, color: Color) -> Label:
 func _add_card(title: String, summary: String, section: int, in_deck: bool, color: Color, portrait_kind: String = "") -> void:
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.custom_minimum_size.y = 126
+	card.custom_minimum_size.y = 0
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.set_meta("category", section)
 	# Several rule cards share a heading, so the ordered card ID must be unique.
@@ -402,7 +410,7 @@ func _add_card(title: String, summary: String, section: int, in_deck: bool, colo
 	card.set_meta("title", title)
 	card.set_meta("own_summary", summary)
 	card.set_meta("search_text", (title + " " + summary).to_lower())
-	card.add_theme_stylebox_override("panel", UIKit.with_margins(UIKit.box(UIKit.SURFACE_HI.lerp(color, 0.08), UIKit.SURFACE.darkened(0.12), Color(color.r, color.g, color.b, 0.5), 12), 14, 12))
+	card.add_theme_stylebox_override("panel", UIKit.with_margins(UIKit.box(UIKit.SURFACE_HI.lerp(color, 0.08), UIKit.SURFACE.darkened(0.12), Color(color.r, color.g, color.b, 0.5), 10), 12, 8))
 	grid.add_child(card)
 	cards.append(card)
 	var row := HBoxContainer.new()
@@ -412,7 +420,7 @@ func _add_card(title: String, summary: String, section: int, in_deck: bool, colo
 	if not portrait_kind.is_empty():
 		var portrait := TextureRect.new()
 		portrait.texture = load("res://assets/units/%s.png" % ("tanker" if portrait_kind == "shield" else portrait_kind))
-		portrait.custom_minimum_size = Vector2(64, 90)
+		portrait.custom_minimum_size = Vector2(44, 60)
 		portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -422,8 +430,9 @@ func _add_card(title: String, summary: String, section: int, in_deck: bool, colo
 	text_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(text_column)
-	var heading := _label(title, 18, color.lightened(0.3))
-	var body := _label(summary, 16, UIKit.TEXT)
+	text_column.add_theme_constant_override("separation", 2)
+	var heading := _label(title, 15, color.lightened(0.3))
+	var body := _label(summary, 13, UIKit.TEXT)
 	text_column.add_child(heading)
 	text_column.add_child(body)
 	card.set_meta("heading", heading)
@@ -557,7 +566,8 @@ func _update_reset_button() -> void:
 
 func _resize_grid() -> void:
 	if not is_instance_valid(grid): return
-	var columns := 2 if scroll.size.x >= 840.0 else 1
+	# Three narrow cards per row on a desktop window; the long two-side comparison keeps two.
+	var columns := 3 if scroll.size.x >= 1000.0 and scope.selected < 2 else 2 if scroll.size.x >= 640.0 else 1
 	if grid.columns == columns: return
 	var position := _capture_position() if not setting_up and not restoring_view else {}
 	grid.columns = columns

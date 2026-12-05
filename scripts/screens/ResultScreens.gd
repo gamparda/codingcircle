@@ -549,7 +549,7 @@ static func _show_battle_report(main) -> void:
 	main.report_overlay = ColorRect.new(); main.report_overlay.name = "BattleReportOverlay"; main.report_overlay.color = Color(0.02,0.03,0.05,0.97); main.report_overlay.size = Vector2(1280,720); main.report_overlay.z_index = 150; main.root_background.add_child(main.report_overlay)
 	var content := MultiplayerUI.panel(main,main.report_overlay,"BattleReportPanel",Rect2(80,40,1120,640))
 	content.name = "BattleReportContent"
-	content.add_child(MultiplayerUI.label("전투 요약",28,MultiplayerUI.GOLD))
+	content.add_child(MultiplayerUI.label("전투 요약",UIKit.FONT_TITLE,MultiplayerUI.GOLD))
 	var scroll := ScrollContainer.new()
 	scroll.name = "BattleReportScroll"
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -562,7 +562,7 @@ static func _show_battle_report(main) -> void:
 	var body := VBoxContainer.new()
 	body.name = "BattleReportBody"
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 12)
+	body.add_theme_constant_override("separation", 8)
 	scroll.add_child(body)
 	_add_battle_graph(main, body)
 	ReportContent.populate_with_state(body, main.current_snapshot.battle_report, [main._report_side_name(0), main._report_side_name(1)], main.battle_report_state)
@@ -575,11 +575,16 @@ static func _show_battle_report(main) -> void:
 	browser.setup(main, scroll, close, main.battle_report_state, return_focus)
 
 static func _add_battle_graph(main, parent: VBoxContainer) -> void:
-	var heading := MultiplayerUI.label("전세 흐름 · 기지와 생존 병력의 체력 기준", UIKit.FONT_HEADING, MultiplayerUI.GOLD)
-	parent.add_child(heading)
+	# Heading, what it measures and the legend on one row; the long explanation lives in the tooltip.
 	var legend := HBoxContainer.new()
-	legend.add_theme_constant_override("separation", 24)
+	legend.add_theme_constant_override("separation", 16)
 	parent.add_child(legend)
+	var heading := MultiplayerUI.label("전세 흐름", UIKit.FONT_HEADING, MultiplayerUI.GOLD)
+	legend.add_child(heading)
+	var basis := MultiplayerUI.label("기지와 생존 병력의 체력 기준", 13, MultiplayerUI.MUTED)
+	basis.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	basis.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	legend.add_child(basis)
 	legend.add_child(MultiplayerUI.label("▲ " + _report_side_name(main, 0), 14, UIKit.TEAM_BLUE))
 	legend.add_child(MultiplayerUI.label("▼ " + _report_side_name(main, 1), 14, UIKit.TEAM_RED))
 	var elapsed := float(main.current_snapshot.get("elapsed", 0.0))
@@ -604,11 +609,13 @@ static func _add_battle_graph(main, parent: VBoxContainer) -> void:
 	end.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	end.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	axis.add_child(end)
-	var note := MultiplayerUI.label("교전이 확인되기 전은 수평선으로 표시합니다. 빈 구간은 관전 입장 전 또는 전투 상태를 받지 못한 시간입니다.", 12, MultiplayerUI.MUTED)
-	note.name = "BattleReportCurveNote"
-	if main.battle_curve_samples.is_empty(): note.text = "수신한 전세 기록이 없습니다. 아래에서 확정된 전체 전투 집계를 확인할 수 있습니다."
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	parent.add_child(note)
+	graph.tooltip_text += "\n교전이 확인되기 전은 수평선으로 표시합니다. 빈 구간은 관전 입장 전 또는 전투 상태를 받지 못한 시간입니다."
+	# Only a missing curve needs a line of its own.
+	if main.battle_curve_samples.is_empty():
+		var note := MultiplayerUI.label("수신한 전세 기록이 없습니다. 아래에서 확정된 전체 전투 집계를 확인할 수 있습니다.", 12, MultiplayerUI.MUTED)
+		note.name = "BattleReportCurveNote"
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		parent.add_child(note)
 
 static func _report_side_name(main, side: int) -> String:
 	if main.local_ai_mode: return "내 전투" if side==main.own_side else "상대 AI"

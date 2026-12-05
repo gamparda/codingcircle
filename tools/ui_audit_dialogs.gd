@@ -139,6 +139,17 @@ func run() -> void:
 	main._purchase_unit(main.battle_preset.units[0])
 	await wait(300)
 	main.local_model.winner = 0
+	# A two-minute battle barely starts in the audit; give the report numbers so its rows show.
+	var sample := {0: {"swordsman": [36, 1699.0, 12], "shield": [3, 188.0, 2], "turret": [1, 98.0, 1], "archer": [0, 0.0, 0]}, 1: {"swordsman": [14, 1334.0, 18], "archer": [4, 2911.0, 29], "shield": [1, 0.0, 0]}}
+	for side in 2:
+		var report: Dictionary = main.local_model.battle_report[side]
+		report.damage = 0.0; report.kills = 0
+		for kind in sample[side]:
+			var entry: Array = sample[side][kind]
+			report.units[kind].purchased = int(entry[0]); report.units[kind].damage = float(entry[1]); report.units[kind].kills = int(entry[2])
+		for row in report.units.values():
+			report.damage += float(row.damage); report.kills += int(row.kills)
+		report.resources_spent = 1450.0 if side == 0 else 1415.0
 	main._on_snapshot(main.local_model.snapshot())
 	await shot("37_result_win", 240)
 	main._show_battle_report()
