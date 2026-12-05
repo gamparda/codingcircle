@@ -1102,7 +1102,7 @@ static func _show_code_dialog(main, return_code: String = "", return_notice: Str
 	var return_focus: Control = main.get_viewport().gui_get_focus_owner()
 	var focus_ref: WeakRef = weakref(return_focus) if return_focus != null else null
 	var dialog = main._action_panel("코드로 열기", Rect2(320, 100, 640, 520))
-	var hint := MultiplayerUI.label("공유받은 6자리 코드를 입력하거나 붙여넣으세요. 열기를 누르면 필요에 따라 서버에 접속합니다.", 14, MultiplayerUI.MUTED)
+	var hint := MultiplayerUI.label("공유받은 6자리 코드를 입력하거나 붙여넣으세요. 열 때 서버에 접속합니다.", 14, MultiplayerUI.MUTED)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dialog.add_child(hint)
 	var input_row := HBoxContainer.new()
@@ -1390,8 +1390,17 @@ static func _show_recent_battles(main, return_code: String = "") -> void:
 		if is_instance_valid(return_focus) and return_focus.is_inside_tree():
 			return_focus.grab_focus.call_deferred()
 	var close := MultiplayerUI.button(main, footer, "닫기", "CloseRecentBattles", close_dialog)
-	close.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	close.custom_minimum_size.y = UIKit.TOUCH_MIN_HEIGHT
+	close.custom_minimum_size = Vector2(160, UIKit.TOUCH_MIN_HEIGHT)
+	# Close on the left, a gap, then the list actions on the right (the dialog footer layout).
+	footer.move_child(close, 0)
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	footer.add_child(gap)
+	footer.move_child(gap, 1)
+	for action in [refresh, cancel]:
+		action.size_flags_horizontal = Control.SIZE_FILL
+		action.custom_minimum_size.x = 200
 	var filter_controls: Array[Control] = [search, reset, mode, outcome]
 	var pending := {"active": false, "revision": 0, "loaded": false, "restoring": false, "entries": []}
 	var empty := MultiplayerUI.label("", 16, UIKit.TEXT_MUTED)

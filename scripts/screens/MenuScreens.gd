@@ -268,7 +268,7 @@ static func _build_ai_stage_screen(main, as_campaign: bool = false) -> void:
 	main.current_snapshot.clear()
 	main.updater.set_safe_to_update(main._client_can_update())
 	var stage_column: VBoxContainer = main._submenu(Localization.text("AI 캠페인") if as_campaign else Localization.text("AI 연습"),
-		Localization.text("승리하여 다음 단계를 해금하고 별과 기록을 남기세요.") if as_campaign else Localization.text("이전 단계를 모두 클리어한 성장 수치로 연습합니다. 실제 진행도는 바뀌지 않습니다."),
+		Localization.text("승리하여 다음 단계를 해금하고 별과 기록을 남기세요.") if as_campaign else Localization.text("이전 단계까지의 성장 수치로 연습합니다 · 진행도는 그대로입니다"),
 		func(): _build_solo_screen(main), "StageBackButton")
 	main.campaign_mode = as_campaign
 	if main.campaign_mode:

@@ -79,12 +79,26 @@ static func choose_relic(main) -> void:
 	for id in ExpeditionRun.starting_relics(run_seed, preset.units, preset.structures):
 		var relic: Dictionary = RunBoons.RELICS[id]
 		var pick := String(id)
-		var card = main._styled_button("%s\n%s\n\n%s" % [relic.icon, Localization.text(String(relic.name)), RunBoons.describe(pick)], Color("#7a6248"), false)
+		# A relic card: large icon, the name as a heading, the effect as body text, and what to press.
+		var card = main._styled_button("", Color("#7a6248"), false)
 		card.name = "ExpeditionRelic_" + pick
-		card.custom_minimum_size = Vector2(240, 200)
+		card.tooltip_text = "%s\n%s" % [Localization.text(String(relic.name)), RunBoons.describe(pick)]
+		card.custom_minimum_size = Vector2(240, 280)
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		card.add_theme_font_size_override("font_size", 17)
+		var face := VBoxContainer.new()
+		face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		face.offset_left = UIKit.SPACE_L; face.offset_right = -UIKit.SPACE_L; face.offset_top = UIKit.SPACE_L; face.offset_bottom = -UIKit.SPACE_L
+		face.alignment = BoxContainer.ALIGNMENT_CENTER
+		face.add_theme_constant_override("separation", UIKit.SPACE_M)
+		face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(face)
+		for part in [[String(relic.icon), 56, UIKit.TEXT, "RelicIcon"], [Localization.text(String(relic.name)), UIKit.FONT_TITLE, UIKit.GOLD, "RelicName"], [RunBoons.describe(pick), UIKit.FONT_BODY, UIKit.TEXT_MUTED, "RelicEffect"], [Localization.text("눌러서 가져가기"), UIKit.FONT_CAPTION, UIKit.TEXT_DIM, "RelicHint"]]:
+			var line := MultiplayerUI.label(String(part[0]), int(part[1]), part[2])
+			line.name = String(part[3])
+			line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			face.add_child(line)
 		card.pressed.connect(func():
 			main.expedition_run = ExpeditionRun.create(run_seed, preset.units, preset.structures, pick)
 			_save(main)
@@ -139,11 +153,17 @@ static func show_map(main) -> void:
 	map.add_theme_constant_override("separation", 6)
 	column.add_child(map)
 	for layer in run.map.size():
+		var current: bool = layer == int(run.layer)
+		# The row to pick from sits on a gold-edged plate; the rest of the map is quieter.
+		var plate := PanelContainer.new()
+		plate.name = "ExpeditionLayer_%d" % layer
+		plate.add_theme_stylebox_override("panel", UIKit.with_margins(UIKit.panel_box(UIKit.GOLD, 10, 0.0), UIKit.SPACE_S, UIKit.SPACE_S) if current else StyleBoxEmpty.new())
+		map.add_child(plate)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
-		map.add_child(row)
-		var step := MultiplayerUI.label("%d" % (layer + 1), 14, UIKit.GOLD if layer == int(run.layer) else UIKit.TEXT_DIM)
-		step.custom_minimum_size.x = 28
+		plate.add_child(row)
+		var step := MultiplayerUI.label(("▶ %d" if current else "%d") % (layer + 1), 14, UIKit.GOLD if current else UIKit.TEXT_DIM)
+		step.custom_minimum_size.x = 36
 		row.add_child(step)
 		var nodes: Array = run.map[layer]
 		for index in nodes.size():
@@ -154,15 +174,24 @@ static func show_map(main) -> void:
 				text += " · " + Localization.text(String(node.enemy.name))
 			var button = main._styled_button(text, NODE_COLOR[kind], false)
 			button.name = "ExpeditionNode_%d_%d" % [layer, index]
-			button.custom_minimum_size = Vector2(0, 40 if layer == int(run.layer) else 30)
+			button.custom_minimum_size = Vector2(0, 52 if current else 30)
 			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			button.add_theme_font_size_override("font_size", 14 if layer == int(run.layer) else 12)
+			button.add_theme_font_size_override("font_size", 16 if current else 12)
+			if current:
+				UIKit.restyle(button, NODE_COLOR[kind].lerp(UIKit.ACCENT, 0.4), true)
 			button.disabled = layer != int(run.layer)
 			if layer < int(run.layer):
 				button.modulate = Color(1, 1, 1, 0.35)
 			var choice := index
 			button.pressed.connect(func(): _enter(main, choice))
 			row.add_child(button)
+	# What each kind of stop does.
+	var legend := HBoxContainer.new()
+	legend.name = "ExpeditionLegend"
+	legend.add_theme_constant_override("separation", UIKit.SPACE_L)
+	column.add_child(legend)
+	for entry in [["battle", "전투 후 카드 보상"], ["elite", "강한 적 · 큰 보상"], ["rest", "기지 체력 회복"], ["shop", "골드로 카드 구매"], ["boss", "막의 마지막 전투"]]:
+		legend.add_child(MultiplayerUI.label("%s  %s" % [Localization.text(String(NODE_TEXT[entry[0]])), Localization.text(String(entry[1]))], UIKit.FONT_CAPTION, UIKit.TEXT_MUTED))
 	for entry in [["🃏  " + Localization.text("덱 정비"), "ExpeditionDeck", func(): show_deck(main), UIKit.TEAL], [Localization.text("포기"), "ExpeditionAbandon", func(): _confirm_abandon(main), UIKit.DANGER]]:
 		var button = main._styled_button(entry[0], entry[3], false)
 		button.name = entry[1]
