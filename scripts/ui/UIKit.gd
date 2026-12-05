@@ -1,8 +1,10 @@
 extends RefCounted
-## Keepfall look & feel: the castle-at-night theme of the lobby carried through every screen. Dark walnut
-## surfaces, iron and bronze edges, parchment text, gold and ember accents; buttons are wooden plates with an
-## iron rim and rivets, big windows the lobby's iron-bound board (assets/ui, cut from the lobby art). Also the
-## project-wide Theme and small interaction helpers. Generated pieces are cached.
+## Keepfall look & feel. Iron and wood stay where they set the mood: the main menu art and the iron rim of
+## big windows (frame_iron.png, the lobby board with its planks replaced by a plain dark surface). Everything
+## inside a window is flat and quiet so it reads: three dark surface levels, a hairline edge, parchment text,
+## and gold / ember / teal / red accents that carry meaning. Buttons come in clear levels (primary filled,
+## secondary outlined, selected gold) instead of the same wooden plate for everything. Also the project-wide
+## Theme and small interaction helpers. Generated pieces are cached.
 
 # ---------------------------------------------------------------- palette
 const UISounds = preload("res://scripts/ui/UISounds.gd")
@@ -25,11 +27,32 @@ const TEAM_BLUE := Color("#5b8cff")
 const TEAM_RED := Color("#ff6b81")
 const SUCCESS := Color("#9bd36f")
 
+# Surfaces, from the window floor up: window (inside a frame), card (a group or list row), raised (a control
+# or hovered card). LINE is the hairline between them.
+const SURFACE_WINDOW := Color("#17120e")
+const SURFACE_CARD := Color("#211a14")
+const SURFACE_RAISED := Color("#2d241b")
+const LINE := Color("#43352a")
+
+# Type scale. Screens pick one of these instead of their own sizes.
+const FONT_DISPLAY := 32
+const FONT_TITLE := 24
+const FONT_HEADING := 18
+const FONT_BODY := 16
+const FONT_CAPTION := 13
+
+# Spacing steps.
+const SPACE_XS := 4
+const SPACE_S := 8
+const SPACE_M := 12
+const SPACE_L := 16
+const SPACE_XL := 24
+
 const PLATE := preload("res://assets/ui/plate_wood.png")
 const PLATE_EMBER := preload("res://assets/ui/plate_ember.png")
 const PLATE_PRESSED := preload("res://assets/ui/plate_pressed.png")
 const CARD := preload("res://assets/ui/card_wood.png")
-const FRAME := preload("res://assets/ui/frame_board.png")
+const FRAME := preload("res://assets/ui/frame_iron.png")
 
 const UNIT_COLORS := {"shield": Color("#5b8cff"), "swordsman": Color("#f0765f"), "archer": Color("#9b7cf0"),
 	"healer": Color("#e6c25e"), "berserker": Color("#ef7a4f"), "warlock": Color("#b57cf0"),
@@ -105,7 +128,7 @@ static func box(top: Color, bottom: Color, border: Color = Color(1, 1, 1, 0.0), 
 	top = warm(top)
 	bottom = warm(bottom)
 	border = warm(border)
-	var key := "box|%s|%s|%s|%d|%.1f|%.2f|%s|%.2f" % [top.to_html(), bottom.to_html(), border.to_html(), radius, border_w, shadow, glow.to_html(), highlight]
+	var key := "box|%s|%s|%s|%d|%.1f|%.2f|%s|%.2f|%d" % [top.to_html(), bottom.to_html(), border.to_html(), radius, border_w, shadow, glow.to_html(), highlight, pad_override]
 	if _cache.has(key):
 		return _cache[key]
 	var pad := pad_override if pad_override >= 0 else (10 if shadow > 0.0 else 0)
@@ -168,9 +191,18 @@ static func with_margins(style: StyleBox, horizontal: float, vertical: float) ->
 	copy.content_margin_bottom = vertical
 	return copy
 
-## Card used for panels: dark walnut with a thin bronze line, faintly tinted by `tint`.
-static func panel_box(tint: Color = EDGE, _radius: int = 14, _shadow: float = 0.9) -> StyleBoxTexture:
-	return wood(CARD, 14.0, tint_of(tint, 0.18))
+## Card used for panels: a flat dark surface with a hairline edge, the edge leaning toward `tint`.
+static func panel_box(tint: Color = EDGE, radius: int = 10, shadow: float = 0.7) -> StyleBoxTexture:
+	var edge := LINE.lerp(warm(tint), 0.35)
+	return box(Color(SURFACE_CARD, 0.97), Color(SURFACE_WINDOW.lerp(SURFACE_CARD, 0.5), 0.97), edge, radius, 1.0, shadow, Color(0, 0, 0, 0), 0.04, 8 if shadow > 0.0 else 0)
+
+## A nested group inside a card (one level up): slightly lighter, no shadow.
+static func raised_box(tint: Color = EDGE, radius: int = 8) -> StyleBoxTexture:
+	return box(SURFACE_RAISED, SURFACE_RAISED.darkened(0.12), LINE.lerp(warm(tint), 0.4), radius, 1.0, 0.0, Color(0, 0, 0, 0), 0.05)
+
+## Translucent dark plate for the battle HUD: the battlefield shows faintly through, the edge carries `tint`.
+static func hud_box(tint: Color = EDGE, radius: int = 10) -> StyleBoxTexture:
+	return box(Color(SURFACE_WINDOW, 0.86), Color(SURFACE_WINDOW.darkened(0.25), 0.86), LINE.lerp(warm(tint), 0.5), radius, 1.0, 0.5, Color(0, 0, 0, 0), 0.05, 6)
 
 ## A wooden piece as a 9-sliced StyleBoxTexture: the edges (rim, rivets) keep their size, the grain stretches.
 static func wood(texture: Texture2D, margin: float, modulate: Color = Color.WHITE) -> StyleBoxTexture:
@@ -211,25 +243,34 @@ static func frame_box() -> StyleBoxTexture:
 	return style
 
 # ---------------------------------------------------------------- buttons
-## kind: "primary" (filled accent), "secondary" (quiet), "danger". `accent` colors the border/glow.
+## Button levels. primary: filled with the accent (one per screen: the action the screen is for).
+## secondary: a dark raised plate whose edge carries the accent. Selection uses restyle(button, GOLD, true).
 static func button_styles(accent: Color, primary: bool) -> Dictionary:
-	# Wooden plates: an iron-rimmed one with rivets, glowing like embers when primary; the accent only casts
-	# a faint colour on the wood so screens keep their meaning (red for danger, green for go).
-	var cast := tint_of(accent, 0.22)
-	var normal: StyleBox = wood(PLATE_EMBER if primary else PLATE, 14.0, cast)
-	var hover: StyleBox = wood(PLATE_EMBER if primary else PLATE, 14.0, Color(cast.r * 1.22, cast.g * 1.18, cast.b * 1.1, 1.0))
-	var pressed: StyleBox = wood(PLATE_PRESSED, 14.0, cast)
-	var disabled: StyleBox = wood(PLATE_PRESSED, 14.0, Color(0.55, 0.52, 0.5, 0.85))
+	accent = warm(accent)
+	var normal: StyleBox
+	var hover: StyleBox
+	var pressed: StyleBox
+	if primary:
+		var fill := accent.darkened(0.34)
+		normal = box(fill.lightened(0.06), fill.darkened(0.12), accent.lightened(0.12), 8, 1.0, 0.6, Color(0, 0, 0, 0), 0.14, 6)
+		hover = box(fill.lightened(0.16), fill, accent.lightened(0.3), 8, 1.0, 0.6, Color(0, 0, 0, 0), 0.16, 6)
+		pressed = box(fill.darkened(0.12), fill.darkened(0.02), accent, 8, 1.0, 0.0, Color(0, 0, 0, 0), 0.0, 6)
+	else:
+		var edge := LINE.lerp(accent, 0.45)
+		normal = box(SURFACE_RAISED, SURFACE_RAISED.darkened(0.14), edge, 8, 1.0, 0.6, Color(0, 0, 0, 0), 0.06, 6)
+		hover = box(SURFACE_RAISED.lightened(0.07), SURFACE_RAISED, accent.lerp(LINE, 0.15), 8, 1.0, 0.6, Color(0, 0, 0, 0), 0.08, 6)
+		pressed = box(SURFACE_CARD.darkened(0.1), SURFACE_CARD, accent, 8, 1.0, 0.0, Color(0, 0, 0, 0), 0.0, 6)
+	var disabled: StyleBox = box(Color(SURFACE_CARD, 0.75), Color(SURFACE_CARD, 0.75), Color(LINE, 0.7), 8, 1.0, 0.0, Color(0, 0, 0, 0), 0.0, 6)
 	var focus := StyleBoxFlat.new()
 	focus.draw_center = false
 	focus.border_color = GOLD
 	focus.set_border_width_all(2)
-	focus.set_corner_radius_all(12)
-	focus.expand_margin_left = 2
-	focus.expand_margin_right = 2
-	focus.expand_margin_top = 2
-	focus.expand_margin_bottom = 2
-	return {"normal": with_margins(normal, 16, 8), "hover": with_margins(hover, 16, 8), "pressed": with_margins(pressed, 16, 8), "disabled": with_margins(disabled, 16, 8), "focus": focus}
+	focus.set_corner_radius_all(10)
+	focus.expand_margin_left = 3
+	focus.expand_margin_right = 3
+	focus.expand_margin_top = 3
+	focus.expand_margin_bottom = 3
+	return {"normal": with_margins(normal, 14, 6), "hover": with_margins(hover, 14, 6), "pressed": with_margins(pressed, 14, 6), "disabled": with_margins(disabled, 14, 6), "focus": focus}
 
 ## Only the colours of a styled button (for selection changes); style_button also wires sounds and motion.
 static func restyle(button: Button, accent: Color, primary: bool = false) -> void:
@@ -279,7 +320,8 @@ static func juice(control: Control, hover_scale: float = 1.025) -> void:
 		control.button_down.connect(func(): animate.call(0.97, 0.06))
 		control.button_up.connect(func(): animate.call(hover_scale if control.is_hovered() else 1.0, 0.1))
 
-## Fade + slight rise when a screen appears.
+## Fade + slight grow when a screen appears. Only modulate and scale move, so the control's place stays free
+## for layout code (ResponsiveLayout, dialogs fitting their content) while it animates. `rise` > 0 adds the grow.
 static func reveal(node: CanvasItem, duration: float = 0.28, rise: float = 10.0) -> void:
 	if not node.is_inside_tree():
 		return
@@ -288,11 +330,10 @@ static func reveal(node: CanvasItem, duration: float = 0.28, rise: float = 10.0)
 	tween.tween_property(node, "modulate:a", 1.0, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	if node is Control and rise != 0.0:
 		var control := node as Control
-		var rest := control.position
-		control.set_meta("reveal_rest", rest) # ResponsiveLayout places by where it comes to rest
-		control.position = rest + Vector2(0, rise)
-		# Only y moves, so a control re-anchored meanwhile (ResponsiveLayout) keeps its x.
-		tween.tween_property(control, "position:y", rest.y, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		control.set_meta("reveal_rest", control.position)
+		control.pivot_offset = control.size * 0.5
+		control.scale = Vector2(0.97, 0.97)
+		tween.tween_property(control, "scale", Vector2.ONE, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 # ---------------------------------------------------------------- procedural icons
 static func _circle_icon(diameter: int, fill: Color, ring: Color, ring_w: float) -> ImageTexture:
@@ -407,8 +448,8 @@ static func build_theme() -> Theme:
 	theme.set_color("font_hover_color", "OptionButton", Color.WHITE)
 
 	# Text fields.
-	var field := with_margins(box(Color("#0d1626"), Color("#0a111e"), EDGE, 9, 1.0, 0.0, Color(0, 0, 0, 0), 0.0), 12, 8)
-	var field_focus := with_margins(box(Color("#101b30"), Color("#0b1322"), ACCENT.lightened(0.15), 9, 1.5, 0.0, Color(0, 0, 0, 0), 0.0), 12, 8)
+	var field := with_margins(box(SURFACE_WINDOW.darkened(0.2), SURFACE_WINDOW.darkened(0.1), LINE.lightened(0.1), 8, 1.0, 0.0, Color(0, 0, 0, 0), 0.0), 12, 8)
+	var field_focus := with_margins(box(SURFACE_WINDOW.darkened(0.15), SURFACE_WINDOW, GOLD_DEEP, 8, 1.5, 0.0, Color(0, 0, 0, 0), 0.0), 12, 8)
 	theme.set_stylebox("normal", "LineEdit", field)
 	theme.set_stylebox("focus", "LineEdit", field_focus)
 	theme.set_stylebox("read_only", "LineEdit", field)
@@ -418,7 +459,7 @@ static func build_theme() -> Theme:
 	theme.set_color("selection_color", "LineEdit", Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.45))
 
 	# Popup menus (option button drop-downs).
-	var popup := with_margins(wood(CARD, 14.0), 8, 8)
+	var popup := with_margins(panel_box(EDGE, 8, 0.0), 8, 8)
 	theme.set_stylebox("panel", "PopupMenu", popup)
 	var popup_hover := with_margins(box(ACCENT.darkened(0.2), ACCENT.darkened(0.4), Color(1, 1, 1, 0), 7, 0.0, 0.0, Color(0, 0, 0, 0), 0.1), 10, 6)
 	theme.set_stylebox("hover", "PopupMenu", popup_hover)
@@ -496,16 +537,16 @@ static func build_theme() -> Theme:
 
 	# Separators & panels.
 	var line := StyleBoxLine.new()
-	line.color = Color(0.85, 0.66, 0.4, 0.22) # a bronze hairline
+	line.color = Color(LINE, 0.9)
 	line.thickness = 1
 	theme.set_stylebox("separator", "HSeparator", line)
 	var vline := StyleBoxLine.new()
-	vline.color = Color(0.85, 0.66, 0.4, 0.22)
+	vline.color = Color(LINE, 0.9)
 	vline.thickness = 1
 	vline.vertical = true
 	theme.set_stylebox("separator", "VSeparator", vline)
 	theme.set_stylebox("panel", "PanelContainer", with_margins(panel_box(), 16, 14))
-	theme.set_stylebox("panel", "TooltipPanel", with_margins(wood(CARD, 14.0), 12, 8))
+	theme.set_stylebox("panel", "TooltipPanel", with_margins(panel_box(EDGE, 8, 0.0), 12, 8))
 	theme.set_color("font_color", "TooltipLabel", TEXT)
 	theme.set_stylebox("panel", "AcceptDialog", with_margins(panel_box(), 18, 16))
 	theme.set_stylebox("panel", "Window", with_margins(panel_box(), 18, 16))

@@ -26,6 +26,43 @@ static func panel(main, parent: Node, name: String, bounds: Rect2, padding: int 
 	var content := VBoxContainer.new(); content.add_theme_constant_override("separation",12); box.add_child(content)
 	return content
 
+## A titled group inside a dialog: a flat card one level above the window. Returns the card's content column.
+static func section(parent: Node, title: String, name: String = "", tint: Color = UIKit.EDGE) -> VBoxContainer:
+	var card := PanelContainer.new()
+	if not name.is_empty(): card.name = name
+	card.add_theme_stylebox_override("panel", UIKit.with_margins(UIKit.panel_box(tint, 8, 0.0), UIKit.SPACE_L, UIKit.SPACE_M))
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(card)
+	var content := VBoxContainer.new(); content.add_theme_constant_override("separation", UIKit.SPACE_S); card.add_child(content)
+	if not title.is_empty():
+		var heading := label(title, UIKit.FONT_CAPTION, UIKit.TEXT_MUTED); heading.name = "SectionTitle"; content.add_child(heading)
+	return content
+
+## The bottom row of a dialog: quiet actions on the left, the main action on the right (add_child order).
+## A spacer between them is added by `footer_spacer`.
+static func footer(parent: Node, name: String = "DialogFooter") -> HBoxContainer:
+	var row := HBoxContainer.new(); row.name = name
+	row.add_theme_constant_override("separation", UIKit.SPACE_M)
+	parent.add_child(row)
+	return row
+
+static func footer_spacer(row: HBoxContainer) -> void:
+	var gap := Control.new(); gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL; gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(gap)
+
+## Shrinks a dialog made by panel() to the height of its content, keeping it centred on the intended rectangle,
+## so a short dialog is not a tall empty board. Runs once the content has been laid out.
+static func fit(column: Control) -> void:
+	var box := column.get_parent() as Control
+	if box == null or not box.is_inside_tree(): return
+	await box.get_tree().process_frame
+	await box.get_tree().process_frame
+	if not is_instance_valid(box): return
+	var spare := box.size.y - box.get_combined_minimum_size().y
+	if spare <= 4.0: return
+	box.offset_top += floorf(spare * 0.5)
+	box.offset_bottom -= ceilf(spare * 0.5)
+
 static func button(main, parent: Node, text: String, name: String, callback: Callable, primary: bool = false) -> Button:
 	var node: Button = main._styled_button(text,Color("#d0803a") if primary else Color("#7a6248"),primary)
 	node.name = name; node.custom_minimum_size.y = 44; node.pressed.connect(callback); parent.add_child(node)

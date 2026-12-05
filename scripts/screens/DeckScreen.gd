@@ -30,6 +30,19 @@ static func _build_deck_screen(main, preset_index: int = -1) -> void:
 	var name_edit: LineEdit = column.get_node("NameEdit")
 	name_edit.text = String(main.save_data.deck_presets[index].name)
 	name_edit.placeholder_text = Localization.text("프리셋 이름")
+	# A labelled field of its own width instead of a bare bar across the window.
+	var name_row := HBoxContainer.new()
+	name_row.name = "NameRow"
+	name_row.add_theme_constant_override("separation", UIKit.SPACE_M)
+	column.add_child(name_row)
+	column.move_child(name_row, name_edit.get_index())
+	var name_caption := Label.new()
+	name_caption.text = Localization.text("덱 이름")
+	name_caption.add_theme_font_size_override("font_size", UIKit.FONT_CAPTION)
+	name_caption.add_theme_color_override("font_color", UIKit.TEXT_MUTED)
+	name_row.add_child(name_caption)
+	name_edit.reparent(name_row)
+	name_edit.custom_minimum_size.x = 320
 	var selected: Dictionary = main.save_data.deck_presets[index]
 	var unit_buttons := {}
 	var structure_buttons := {}

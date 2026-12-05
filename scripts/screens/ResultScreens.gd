@@ -171,12 +171,12 @@ static func _show_result(main, winner: int) -> void:
 	inner.custom_minimum_size = Vector2(580, 410 + extra)
 	overlay.add_child(inner)
 	var overline := Label.new()
-	overline.text = "MATCH COMPLETE"
+	overline.text = Localization.text("전투 종료")
 	overline.position = Vector2(0, 36)
 	overline.size = Vector2(580, 24)
 	overline.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	overline.add_theme_font_size_override("font_size", 11)
-	overline.add_theme_color_override("font_color", Color("#747d91"))
+	overline.add_theme_font_size_override("font_size", UIKit.FONT_CAPTION)
+	overline.add_theme_color_override("font_color", UIKit.TEXT_MUTED)
 	inner.add_child(overline)
 	var result := Label.new()
 	var endless_outcome: Dictionary = EndlessFlow.record(main) if main.local_ai_mode and not main.endless_run.is_empty() else {}
@@ -408,7 +408,7 @@ static func _match_strip(main, winner: int, at: Vector2, width: float) -> Contro
 	card_row.add_child(names)
 	var caption := Label.new()
 	caption.text = Localization.text("상대") if not spectator else Localization.text("상대 진영")
-	caption.add_theme_font_size_override("font_size", 11)
+	caption.add_theme_font_size_override("font_size", 12)
 	caption.add_theme_color_override("font_color", UIKit.TEXT_DIM)
 	names.add_child(caption)
 	var nickname := Label.new()
@@ -470,7 +470,7 @@ static func _match_strip(main, winner: int, at: Vector2, width: float) -> Contro
 	record_box.add_child(bar)
 	var percent := Label.new()
 	percent.text = Localization.text("승률 %d%%  ·  %d경기") % [roundi(rate * 100.0), total]
-	percent.add_theme_font_size_override("font_size", 11)
+	percent.add_theme_font_size_override("font_size", 12)
 	percent.add_theme_color_override("font_color", UIKit.GOLD)
 	record_box.add_child(percent)
 	if main.network.client_match_ranked:

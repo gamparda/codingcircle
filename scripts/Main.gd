@@ -894,7 +894,7 @@ func _normalize_room_code_input(value: String) -> void:
 
 func _campaign_growth_summary() -> String:
 	var bonuses := BattleModel.campaign_bonuses(SaveData.campaign_growth_level(save_data))
-	return Localization.text("원정 성장 %d · 병력 +%d%% · 자원 %.1f/초 · 최대 %d") % [int(bonuses.levels), roundi((float(bonuses.stat_scale) - 1.0) * 100.0), float(bonuses.income), int(bonuses.capacity)]
+	return Localization.text("캠페인 성장 %d · 병력 +%d%% · 자원 %.1f/초 · 최대 %d") % [int(bonuses.levels), roundi((float(bonuses.stat_scale) - 1.0) * 100.0), float(bonuses.income), int(bonuses.capacity)]
 
 func _quit_game() -> void:
 	get_tree().quit()

@@ -14,7 +14,7 @@ static func add(main, parent: Control, return_to: Callable, on_change: Callable 
 	box.name = "DeckSlotChips"
 	box.add_theme_constant_override("separation", 6)
 	parent.add_child(box)
-	box.add_child(MultiplayerUI.label(Localization.text("내 덱 · 눌러서 바로 바꾸기"), 14, MultiplayerUI.GOLD))
+	box.add_child(MultiplayerUI.label(Localization.text("내 덱 · 눌러서 바로 바꾸기"), UIKit.FONT_CAPTION, UIKit.TEXT_MUTED))
 	var row := HBoxContainer.new()
 	row.name = "DeckSlotRow"
 	row.add_theme_constant_override("separation", 6)

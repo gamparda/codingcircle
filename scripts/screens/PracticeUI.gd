@@ -92,21 +92,46 @@ static func _show_daily_brief(main, period: String = "daily") -> void:
 	ServerLink.run(main, func(): main.network.send_daily_board_request(board_key, identity), Callable(), false)
 	# Keep sharing state and actions reachable even with two weekly modifiers and a full board.
 	outer.add_child(MetaStatsUI.share_toggle(main))
-	MultiplayerUI.button(main, outer, "도전 시작", "StartDailyChallenge", func(): main._dismiss_action_overlay(); main._start_daily_challenge(period), true)
-	MultiplayerUI.button(main, outer, "돌아가기", "CloseDailyBrief", main._dismiss_action_overlay)
+	var footer := MultiplayerUI.footer(outer)
+	MultiplayerUI.button(main, footer, "돌아가기", "CloseDailyBrief", main._dismiss_action_overlay).custom_minimum_size.x = 160
+	MultiplayerUI.footer_spacer(footer)
+	MultiplayerUI.button(main, footer, "도전 시작", "StartDailyChallenge", func(): main._dismiss_action_overlay(); main._start_daily_challenge(period), true).custom_minimum_size = Vector2(280, 52)
 
 static func _show_stage_brief(main, stage: int) -> void:
 	if not main.campaign_mode or stage>int(main.save_data.campaign_unlocked): return
-	var column = main._action_panel("%02d · %s" % [stage,ServerAI.stage_name(stage)],Rect2(200,70,880,580))
-	column.add_child(MultiplayerUI.label(CampaignBrief.goal(stage),19))
-	column.add_child(MultiplayerUI.label("상대 덱",14,MultiplayerUI.GOLD))
-	var deck := MultiplayerUI.label(CampaignBrief.enemy_deck(stage),16); deck.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; column.add_child(deck)
-	column.add_child(MultiplayerUI.label(CampaignBrief.conditions(stage),15,MultiplayerUI.GOLD))
+	var column = main._action_panel("%02d · %s" % [stage,ServerAI.stage_name(stage)],Rect2(200,60,880,600))
+	var goal := MultiplayerUI.label(CampaignBrief.goal(stage),UIKit.FONT_HEADING,UIKit.TEXT); goal.name = "StageGoal"; goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; column.add_child(goal)
+	var facts := HBoxContainer.new(); facts.name = "StageFacts"; facts.add_theme_constant_override("separation",UIKit.SPACE_M); column.add_child(facts)
+	var enemy := MultiplayerUI.section(facts,Localization.text("상대 덱"),"EnemyDeckCard",UIKit.TEAM_RED)
+	var deck := MultiplayerUI.label(CampaignBrief.enemy_deck(stage),UIKit.FONT_BODY,UIKit.TEXT); deck.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; enemy.add_child(deck)
+	var stars := MultiplayerUI.section(facts,Localization.text("별 조건"),"StarCard",UIKit.GOLD_DEEP)
+	for line in star_lines(stage):
+		stars.add_child(MultiplayerUI.label(line,UIKit.FONT_BODY,MultiplayerUI.GOLD))
 	var record: Dictionary = main.save_data.campaign_records[stage-1]
-	column.add_child(MultiplayerUI.label("최고 %s · 최단 %s" % ["★".repeat(int(record.best_stars)),"%.0f초"%float(record.fastest_win) if float(record.fastest_win)>0 else "기록 없음"],14,MultiplayerUI.MUTED))
-	DeckSlotChips.add(main, column, func(): main._build_ai_stage_screen(true); main._show_stage_brief(stage))
-	MultiplayerUI.button(main,column,"전투 시작","StartCampaignStage",func(): main._dismiss_action_overlay(); main._start_local_ai_battle(stage))
-	MultiplayerUI.button(main,column,"돌아가기","CloseCampaignBrief",main._dismiss_action_overlay)
+	var best := MultiplayerUI.label(record_line(record),UIKit.FONT_CAPTION,MultiplayerUI.MUTED); best.name = "StageRecord"; stars.add_child(best)
+	var mine := MultiplayerUI.section(column,"","MyDeckCard",UIKit.TEAL)
+	DeckSlotChips.add(main, mine, func(): main._build_ai_stage_screen(true); main._show_stage_brief(stage))
+	var footer := MultiplayerUI.footer(column)
+	var back := MultiplayerUI.button(main,footer,"돌아가기","CloseCampaignBrief",main._dismiss_action_overlay); back.custom_minimum_size.x = 160
+	MultiplayerUI.footer_spacer(footer)
+	var start := MultiplayerUI.button(main,footer,"전투 시작","StartCampaignStage",func(): main._dismiss_action_overlay(); main._start_local_ai_battle(stage),true)
+	start.custom_minimum_size = Vector2(280,52)
+	MultiplayerUI.fit(column)
+
+## The three star targets of a stage, one per line.
+static func star_lines(stage: int) -> PackedStringArray:
+	var target: Dictionary = SaveData.CAMPAIGN_TARGETS[clampi(stage,1,8)-1]
+	return PackedStringArray([Localization.text("★  승리"), Localization.text("★★  기지 체력 %d 이상") % int(target.base_hp), Localization.text("★★★  위 조건 + %d초 안에 승리") % int(target.time)])
+
+## The player's best on a stage, or a plain note when it has not been won yet.
+static func record_line(record: Dictionary) -> String:
+	var best_stars := int(record.get("best_stars", 0))
+	if best_stars <= 0:
+		return Localization.text("아직 이 단계를 깨지 못했습니다")
+	var line := Localization.text("내 최고 %s") % ("★".repeat(best_stars) + "☆".repeat(maxi(0, 3 - best_stars)))
+	if float(record.get("fastest_win", 0.0)) > 0.0:
+		line += Localization.text(" · 최단 %.0f초") % float(record.fastest_win)
+	return line
 
 static func _show_practice_deck(main) -> void:
 	if main.campaign_mode: return
@@ -151,11 +176,15 @@ static func _confirm_surrender(main) -> void:
 	if main.finale_active or int(main.current_snapshot.get("winner", -1)) != -1: return
 	var column = main._action_panel("항복할까요?",Rect2(400,230,480,260))
 	column.add_child(MultiplayerUI.label("이 경기는 패배로 종료됩니다.",16,MultiplayerUI.MUTED))
-	MultiplayerUI.button(main,column,"항복","ConfirmSurrender",func():
+	var footer := MultiplayerUI.footer(column)
+	MultiplayerUI.button(main,footer,"계속하기","CancelSurrender",main._dismiss_action_overlay,true).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var surrender := MultiplayerUI.button(main,footer,"항복","ConfirmSurrender",func():
 		main._dismiss_action_overlay()
 		if not main.battle_active or main.result_shown or int(main.current_snapshot.get("winner", -1)) != -1: return
 		if main.local_ai_mode:
 			main.local_model.winner=1-main.own_side; main._on_snapshot(main.local_model.snapshot())
 		else: main.network.send_surrender()
 	)
-	MultiplayerUI.button(main,column,"계속하기","CancelSurrender",main._dismiss_action_overlay)
+	surrender.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UIKit.restyle(surrender, UIKit.DANGER, false)
+	MultiplayerUI.fit(column)

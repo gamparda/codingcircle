@@ -78,7 +78,10 @@ static func _build_connect_screen(main, message: String = "") -> void:
 	battle_tile.name = "MultiplayerButton"
 	battle_tile.pressed.connect(main._open_multiplayer)
 	column.add_child(battle_tile)
-	var solo_tile := UIKit.menu_tile("👑", Localization.text("혼자 하기"), _solo_caption(main), UIKit.GOLD_DEEP, false, 76.0)
+	var resume_target := continue_target(main)
+	# With the continue tile beside it the solo tile is half as wide, so its caption stays short.
+	var solo_caption := Localization.text("AI와 싸우기") if not resume_target.is_empty() else _solo_caption(main)
+	var solo_tile := UIKit.menu_tile("👑", Localization.text("혼자 하기"), solo_caption, UIKit.GOLD_DEEP, false, 76.0)
 	solo_tile.name = "SoloButton"
 	solo_tile.pressed.connect(func(): _build_solo_screen(main))
 	var solo_row := HBoxContainer.new()
@@ -86,7 +89,7 @@ static func _build_connect_screen(main, message: String = "") -> void:
 	solo_row.add_theme_constant_override("separation", 6)
 	column.add_child(solo_row)
 	solo_row.add_child(solo_tile)
-	var resume_tile := _continue_tile(main)
+	var resume_tile := _continue_tile(main, resume_target)
 	if resume_tile != null:
 		solo_row.add_child(resume_tile)
 	var preset: Dictionary = main._active_preset()
@@ -154,16 +157,17 @@ static func _build_connect_screen(main, message: String = "") -> void:
 	main.updater.check_for_update()
 
 ## The most likely next solo battle, one press away: a saved expedition, the next uncleared campaign stage
-## (its brief, with the deck slot chips), or today's challenge. {} when nothing is waiting.
+## (its brief, with the deck slot chips), or today's challenge. {} when nothing is waiting. The tile reads
+## "이어하기" with the target as its caption, short enough for half the menu board.
 static func continue_target(main) -> Dictionary:
 	var expedition: Dictionary = preload("res://scripts/run/RunRecords.gd").expedition(main.save_data)
 	if not expedition.saved.is_empty():
-		return {"kind": "expedition", "title": Localization.text("원정"), "caption": Localization.text("이어하기")}
+		return {"kind": "expedition", "title": Localization.text("이어하기"), "caption": Localization.text("원정 진행 중")}
 	var unlocked := int(main.save_data.campaign_unlocked)
 	if unlocked <= ServerAI.MAX_STAGE and not bool(main.save_data.campaign_records[unlocked - 1].cleared):
-		return {"kind": "campaign", "stage": unlocked, "title": Localization.text("%d단계") % unlocked, "caption": Localization.text("캠페인 이어하기")}
+		return {"kind": "campaign", "stage": unlocked, "title": Localization.text("이어하기"), "caption": Localization.text("캠페인 %d단계") % unlocked}
 	if not bool(DailyChallenge.record_for(main.save_data, {"key": DailyChallenge.date_key()}).get("won", false)):
-		return {"kind": "daily", "title": Localization.text("일일 도전"), "caption": Localization.text("오늘의 도전")}
+		return {"kind": "daily", "title": Localization.text("이어하기"), "caption": Localization.text("오늘의 도전")}
 	return {}
 
 static func open_continue(main, target: Dictionary) -> void:
@@ -183,14 +187,11 @@ static func open_continue(main, target: Dictionary) -> void:
 			_build_solo_screen(main)
 			main._show_daily_brief()
 
-static func _continue_tile(main) -> Button:
-	var target := continue_target(main)
+static func _continue_tile(main, target: Dictionary) -> Button:
 	if target.is_empty():
 		return null
 	var tile := UIKit.menu_tile("▶", String(target.title), String(target.caption), UIKit.GOLD_DEEP, false, 76.0)
 	tile.name = "ContinueButton"
-	tile.size_flags_horizontal = Control.SIZE_FILL
-	tile.custom_minimum_size.x = 190
 	tile.tooltip_text = Localization.text("마지막으로 하던 혼자 하기를 바로 이어서 합니다")
 	tile.pressed.connect(func(): open_continue(main, target))
 	return tile
@@ -248,7 +249,7 @@ static func _build_solo_screen(main) -> void:
 	]
 	for card in cards:
 		var big: bool = card[0] == featured
-		var tile := UIKit.menu_tile(card[2], Localization.text(String(card[3])), String(card[4]), card[5], false, 168.0 if big else 96.0)
+		var tile := UIKit.menu_tile(card[2], Localization.text(String(card[3])), String(card[4]), card[5], false, 196.0 if big else 118.0)
 		tile.name = card[1]
 		tile.pressed.connect(card[6])
 		card[0].add_child(tile)
@@ -276,8 +277,8 @@ static func _build_ai_stage_screen(main, as_campaign: bool = false) -> void:
 		growth.text = main._campaign_growth_summary()
 		growth.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		growth.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		growth.add_theme_font_size_override("font_size", 13)
-		growth.add_theme_color_override("font_color", Color("#f0d592"))
+		growth.add_theme_font_size_override("font_size", UIKit.FONT_CAPTION)
+		growth.add_theme_color_override("font_color", UIKit.TEXT_MUTED)
 		stage_column.add_child(growth)
 	var grid := GridContainer.new()
 	grid.columns = 4
@@ -295,15 +296,17 @@ static func _build_ai_stage_screen(main, as_campaign: bool = false) -> void:
 		var record: Dictionary = main.save_data.campaign_records[stage - 1]
 		var stars := "★".repeat(int(record.best_stars)) + "☆".repeat(3 - int(record.best_stars))
 		var locked = main.campaign_mode and stage > int(main.save_data.campaign_unlocked)
+		# The campaign highlights the stage to play next; practice the one last played.
+		var current: bool = stage == (mini(int(main.save_data.campaign_unlocked), ServerAI.MAX_STAGE) if main.campaign_mode else int(main.current_ai_stage))
 		var stage_button = main._styled_button(
 			"%02d  %s  %s\n%s" % [stage, ServerAI.stage_name(stage), "🔒" if locked else stars, ServerAI.stage_summary(stage)],
 			color,
-			stage == main.current_ai_stage
+			current
 		)
-		stage_button.custom_minimum_size = Vector2(240, 150)
+		stage_button.custom_minimum_size = Vector2(240, 180)
 		stage_button.add_theme_font_size_override("font_size", 14)
 		stage_button.disabled = locked
-		_dress_stage_card(stage_button, color, stage, locked, stage == main.current_ai_stage, record)
+		_dress_stage_card(stage_button, color, stage, locked, current, record)
 		stage_button.pressed.connect(main._show_stage_brief.bind(stage) if main.campaign_mode else main._start_local_ai_battle.bind(stage))
 		grid.add_child(stage_button)
 
@@ -338,7 +341,7 @@ static func _dress_stage_card(card: Button, color: Color, stage: int, locked: bo
 	card.add_child(numeral)
 	var pips := HBoxContainer.new()
 	pips.name = "DifficultyPips"
-	pips.position = Vector2(18, 108)
+	pips.position = Vector2(18, 142)
 	pips.add_theme_constant_override("separation", 3)
 	pips.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(pips)
@@ -350,9 +353,9 @@ static func _dress_stage_card(card: Button, color: Color, stage: int, locked: bo
 		pips.add_child(pip)
 	if current and not locked:
 		var tag := Label.new()
-		tag.text = "NEXT" if int(record.best_stars) == 0 else "●"
-		tag.position = Vector2(170, 104)
-		tag.add_theme_font_size_override("font_size", 11)
+		tag.text = Localization.text("다음") if int(record.best_stars) == 0 else "●"
+		tag.position = Vector2(170, 136)
+		tag.add_theme_font_size_override("font_size", UIKit.FONT_CAPTION)
 		tag.add_theme_color_override("font_color", UIKit.GOLD)
 		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(tag)

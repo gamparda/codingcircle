@@ -38,7 +38,7 @@ static func _build_battle_screen(main) -> void:
 	var timer_card := PanelContainer.new()
 	timer_card.position = Vector2(530, 12)
 	timer_card.size = Vector2(220, 64)
-	timer_card.add_theme_stylebox_override("panel", UIKit.wood(UIKit.PLATE, 14.0))
+	timer_card.add_theme_stylebox_override("panel", UIKit.hud_box(UIKit.GOLD_DEEP))
 	top.add_child(timer_card)
 	var timer_inner := Control.new()
 	timer_inner.custom_minimum_size = Vector2(220, 64)
@@ -57,7 +57,7 @@ static func _build_battle_screen(main) -> void:
 	mode_label.position = Vector2(0, 39)
 	mode_label.size = Vector2(220, 18)
 	mode_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	mode_label.add_theme_font_size_override("font_size", 10)
+	mode_label.add_theme_font_size_override("font_size", 12)
 	mode_label.add_theme_color_override("font_color", Color("#747d91"))
 	timer_inner.add_child(mode_label)
 
@@ -138,7 +138,7 @@ static func _build_battle_screen(main) -> void:
 	resource_card.position = Vector2(16, 16)
 	resource_card.size = Vector2(174, 108)
 	var own_color := UIKit.TEAM_BLUE
-	resource_card.add_theme_stylebox_override("panel", UIKit.wood(UIKit.PLATE_EMBER, 14.0))
+	resource_card.add_theme_stylebox_override("panel", UIKit.hud_box(UIKit.ACCENT))
 	controls.add_child(resource_card)
 	var resource_inner := Control.new()
 	resource_inner.custom_minimum_size = Vector2(174, 108)
@@ -147,7 +147,7 @@ static func _build_battle_screen(main) -> void:
 	resource_caption.text = "자원"
 	resource_caption.position = Vector2(14, 12)
 	resource_caption.size = Vector2(145, 18)
-	resource_caption.add_theme_font_size_override("font_size", 10)
+	resource_caption.add_theme_font_size_override("font_size", 12)
 	resource_caption.add_theme_color_override("font_color", Color("#6f7890"))
 	resource_inner.add_child(resource_caption)
 	main.resource_label = Label.new()
@@ -237,6 +237,9 @@ static func _build_battle_screen(main) -> void:
 	if main.campaign_mode and main.local_ai_mode:
 		var goal := UIKit.pill(CampaignBrief.goal(main.current_ai_stage), UIKit.GOLD, 12)
 		goal.name = "CampaignBattleGoal"
+		# On the HUD's dark plate so it reads over the moon and the sky.
+		goal.add_theme_stylebox_override("normal", UIKit.with_margins(UIKit.hud_box(UIKit.GOLD_DEEP, 8), 12, 6))
+		goal.add_theme_font_size_override("font_size", UIKit.FONT_CAPTION)
 		goal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		corner.add_child(goal)
 	if not main.local_ai_mode:
@@ -285,27 +288,27 @@ static func _online_menu(main) -> void:
 		MultiplayerUI.button(main, column, Localization.text("치트"), "OnlineCheatButton", func(): preload("res://scripts/screens/CheatPanel.gd").show(main))
 	MultiplayerUI.button(main, column, Localization.text("닫기"), "CloseBattleMenu", main._dismiss_action_overlay, true)
 
-## "STAGE 03 · 전진" style band that slides in, holds, and leaves. Purely decorative (ignores input).
+## "3단계 · 전진" style band that slides in, holds, and leaves. Purely decorative (ignores input).
 static func _battle_intro(main) -> void:
 	var title_text := ""
 	var sub_text := ""
 	if main.local_ai_mode and main.campaign_mode:
-		title_text = "STAGE %02d" % main.current_ai_stage
+		title_text = Localization.text("%d단계") % main.current_ai_stage
 		sub_text = ServerAI.stage_name(main.current_ai_stage)
 	elif main.local_ai_mode and not main.expedition_run.is_empty():
-		title_text = "ACT %d" % int(main.expedition_run.act)
+		title_text = Localization.text("제%d막") % int(main.expedition_run.act)
 		sub_text = Localization.text(String(main.expedition_run.node.enemy.name))
 	elif main.local_ai_mode and not main.endless_run.is_empty():
-		title_text = "ENDLESS"
-		sub_text = Localization.text("무한 방어")
+		title_text = Localization.text("무한 방어")
+		sub_text = Localization.text("끝없는 웨이브를 막아 내기")
 	elif main.local_ai_mode:
-		title_text = "PRACTICE"
+		title_text = Localization.text("연습")
 		sub_text = Localization.text("AI 단계 %02d") % main.current_ai_stage
 	elif main.network.client_is_spectator:
-		title_text = "SPECTATE"
+		title_text = Localization.text("관전")
 		sub_text = Localization.text("관전 중")
 	else:
-		title_text = "BATTLE START"
+		title_text = Localization.text("전투 시작")
 		sub_text = Localization.text("온라인 대전")
 	var band := Control.new()
 	band.name = "BattleIntroBanner"
@@ -384,8 +387,8 @@ static func _create_hp_card(main, parent: Control, position_value: Vector2, side
 	card.position = position_value
 	card.size = Vector2(420, 64)
 	var color := UIKit.TEAM_BLUE if side == main.own_side else UIKit.TEAM_RED
-	# A wooden plate with a faint cast of the side's colour; the stripe and the bar carry the colour itself.
-	card.add_theme_stylebox_override("panel", UIKit.wood(UIKit.PLATE, 14.0, UIKit.tint_of(color, 0.14)))
+	# A dark plate edged in the side's colour; the stripe and the bar carry the colour itself.
+	card.add_theme_stylebox_override("panel", UIKit.hud_box(color))
 	parent.add_child(card)
 	var inner := Control.new()
 	inner.custom_minimum_size = Vector2(420, 64)
@@ -463,8 +466,9 @@ static func _add_spawn_button(main, row: HBoxContainer, title: String, kind: Str
 			stats[key] = float(stats[key]) * stat_scale * run_scale
 	if local:
 		stats.cost = main.local_model.unit_cost(main.own_side, kind)
-	var primary := Localization.text("공속 +%d%% 누적") % roundi(BattleModel.SUPPORT_INCREMENT * 100.0) if kind == "healer" else Localization.text("공격 %d") % int(stats.damage)
-	var button = main._styled_button(Localization.text("%s  ·  %d\n체력 %d  ·  %s") % [title, int(stats.cost), int(stats.hp), primary], color)
+	# Short enough for the narrowest card (118 px); the full numbers are in the ⓘ reference.
+	var primary := Localization.text("공속+%d%%") % roundi(BattleModel.SUPPORT_INCREMENT * 100.0) if kind == "healer" else Localization.text("공격 %d") % int(stats.damage)
+	var button = main._styled_button(Localization.text("%s · %d\n체력 %d · %s") % [title, int(stats.cost), int(stats.hp), primary], color)
 	# Battle cards show no hover popup (it covered the field); the same text stays in "card_hint" for tests
 	# and the ⓘ reference covers the stats.
 	button.set_meta("base_tooltip", BattleModel.unit_stat_summary(kind, growth_level)
@@ -498,7 +502,7 @@ static func _add_spawn_button(main, row: HBoxContainer, title: String, kind: Str
 	repeat_hint.add_theme_font_size_override("font_size", 11)
 	repeat_hint.add_theme_color_override("font_color", UIKit.GOLD)
 	var repeat_style := StyleBoxFlat.new()
-	repeat_style.bg_color = Color("#101522")
+	repeat_style.bg_color = UIKit.SURFACE_WINDOW
 	repeat_style.border_color = UIKit.GOLD_DEEP
 	repeat_style.set_border_width_all(1)
 	repeat_style.set_corner_radius_all(5)
@@ -512,12 +516,12 @@ static func _decorate_battle_card(main, button: Button) -> void:
 	var color: Color = button.get_meta("card_color", UIKit.ACCENT)
 	button.add_theme_font_size_override("font_size", 12)
 	button.add_theme_color_override("font_color", UIKit.TEXT)
-	# Wooden plates like every button, the card's own colour cast on the wood; a chosen tactic glows like embers.
-	var cast := UIKit.tint_of(color, 0.3)
-	var normal := UIKit.wood(UIKit.PLATE, 14.0, cast)
-	var hover := UIKit.wood(UIKit.PLATE, 14.0, Color(cast.r * 1.22, cast.g * 1.18, cast.b * 1.12, 1.0))
-	var pressed := UIKit.wood(UIKit.PLATE_PRESSED, 14.0, cast)
-	var selected := UIKit.wood(UIKit.PLATE_EMBER, 14.0)
+	# Dark raised cards edged in the card's own colour; a chosen tactic gets the gold selection edge.
+	var edge := UIKit.LINE.lerp(color, 0.6)
+	var normal := UIKit.box(UIKit.SURFACE_RAISED, UIKit.SURFACE_CARD, edge, 8, 1.0, 0.5, Color(0, 0, 0, 0), 0.06, 6)
+	var hover := UIKit.box(UIKit.SURFACE_RAISED.lightened(0.08), UIKit.SURFACE_RAISED, color, 8, 1.0, 0.5, Color(0, 0, 0, 0), 0.08, 6)
+	var pressed := UIKit.box(UIKit.SURFACE_CARD.darkened(0.12), UIKit.SURFACE_CARD, color, 8, 1.0, 0.0, Color(0, 0, 0, 0), 0.0, 6)
+	var selected := UIKit.box(UIKit.GOLD_DEEP.darkened(0.45), UIKit.GOLD_DEEP.darkened(0.62), UIKit.GOLD, 8, 2.0, 0.5, Color(0, 0, 0, 0), 0.1, 6)
 	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 		var style: StyleBox = {"normal": normal, "hover": hover, "pressed": selected if button.toggle_mode else pressed, "hover_pressed": selected if button.toggle_mode else pressed, "disabled": normal}[state].duplicate()
 		style.content_margin_top = 54
