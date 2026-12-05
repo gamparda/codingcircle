@@ -161,6 +161,13 @@ python tools/run_suite.py unit ui    # 일부만
 
 자세한 구성은 [테스트](#테스트)를 참고하세요.
 
+화면을 바꿨다면 캡처로 전후를 비교할 수 있습니다(창이 뜨는 일반 Godot 필요, 사용자 데이터 폴더는 끝나면 원래대로 돌려 둠):
+
+```powershell
+python tools/ui_capture.py captures/before                            # 바꾸기 전
+python tools/ui_capture.py captures/after --compare captures/before   # 바꾼 뒤 · captures/after/compare/에 전후 비교
+```
+
 ### 2. 게임과 서버 겸용 EXE
 
 ```powershell
@@ -259,6 +266,7 @@ scripts/BattleView.gd         전장과 캐릭터 렌더링
 assets/units/                 최종 투명 캐릭터 PNG
 assets/source/role_sheets/    사용자가 제공한 원본 시트
 tools/run_suite.py            테스트 묶음 실행기 (tests/suites.json)
+tools/ui_capture.py           화면 캡처(데스크톱·휴대폰)와 전후 비교
 tools/release_meta.py         release.json 동기화·검증
 tools/gen_unit_docs.py        data/ → docs/UNITS.md 생성
 tools/replay_tool.gd          저장된 리플레이 재계산·검증

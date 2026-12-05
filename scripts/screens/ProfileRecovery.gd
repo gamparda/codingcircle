@@ -888,15 +888,21 @@ static func show(main, message: String = "", selected_path: String = "", browser
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.add_theme_constant_override("separation", 12)
 	scroll.add_child(column)
-	column.add_child(_label("현재 진행도", UIKit.GOLD))
-	column.add_child(_label(_summary(SaveData.sanitize(main.save_data)), UIKit.TEXT))
-	column.add_child(_label("현재 진행도 사본은 전적·덱·저장된 설정을 보관합니다. 설정 화면에서 저장하지 않은 편집은 포함되지 않습니다."))
-	var backup: Button = _button(main, column, "현재 진행도 사본 보관", "CreateProfileBackup", func():
+	# The current progress and its one action on a card; the fine print moves to the button's tooltip.
+	var current_card: VBoxContainer = MultiplayerUI.section(column, "현재 진행도", "ProfileCurrentCard")
+	var current_row := HBoxContainer.new()
+	current_row.add_theme_constant_override("separation", UIKit.SPACE_L)
+	current_card.add_child(current_row)
+	var current_summary := _label(_summary(SaveData.sanitize(main.save_data)), UIKit.TEXT)
+	current_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	current_row.add_child(current_summary)
+	var backup: Button = _button(main, current_row, "사본 보관", "CreateProfileBackup", func():
 		var path := SaveData.create_backup(main.save_data)
 		if not path.is_empty(): state.query = ""
 		show(main, "현재 진행도 사본을 보관했습니다." if not path.is_empty() else "사본을 보관하지 못했습니다. 저장 공간과 파일 권한을 확인하고 다시 시도하세요.", path, state))
-	backup.tooltip_text = ProjectSettings.globalize_path(SaveData.recovery_dir())
-	column.add_child(HSeparator.new())
+	backup.custom_minimum_size.x = 200
+	backup.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	backup.tooltip_text = "현재 진행도 사본은 전적·덱·저장된 설정을 보관합니다. 설정 화면에서 저장하지 않은 편집은 포함되지 않습니다.\n보관 위치: " + ProjectSettings.globalize_path(SaveData.recovery_dir())
 	var candidates := SaveData.recovery_candidates()
 	var entries: Array = []
 	column.add_child(_label("복구할 사본 · 검색·정렬", UIKit.GOLD))
@@ -938,7 +944,7 @@ static func show(main, message: String = "", selected_path: String = "", browser
 	reset.name = "ResetProfileRecoveryFilters"
 	reset.custom_minimum_size.y = UIKit.TOUCH_MIN_HEIGHT if UIKit.is_touch() else 44
 	options.add_child(reset)
-	column.add_child(_label("덱 이름·병력·구조물은 같은 슬롯에서 모두 일치해야 합니다. 닉네임·날짜 조건도 함께 쓸 수 있습니다.\n검색 범위는 사본을 찾는 조건이며, 복구는 진행도와 세 덱 전체를 되돌립니다."))
+	search.tooltip_text += "\n덱 이름·병력·구조물은 같은 슬롯에서 모두 일치해야 합니다. 검색 범위는 사본을 찾는 조건이며, 복구는 진행도와 세 덱 전체를 되돌립니다."
 	var count := _label("")
 	count.name = "ProfileRecoveryCount"
 	column.add_child(count)

@@ -63,7 +63,7 @@ static func _tag(button: Control) -> void:
 	var tag := Label.new()
 	tag.name = "NewTag"
 	tag.text = "NEW"
-	tag.add_theme_font_size_override("font_size", 10)
+	tag.add_theme_font_size_override("font_size", 12)
 	tag.add_theme_color_override("font_color", Color("#2b1d02"))
 	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var pill := StyleBoxFlat.new()

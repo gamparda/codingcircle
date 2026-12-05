@@ -257,7 +257,7 @@ static func _add_community_chip(card: Button, group: String, kind: String) -> vo
 	chip.set_meta("group", group)
 	chip.set_meta("kind", kind)
 	chip.text = Localization.text(MetaStats.kind_text(group, kind))
-	chip.add_theme_font_size_override("font_size", 11)
+	chip.add_theme_font_size_override("font_size", 12)
 	chip.add_theme_color_override("font_color", UIKit.TEAL)
 	chip.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE

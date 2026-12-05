@@ -423,7 +423,7 @@ static func _match_strip(main, winner: int, at: Vector2, width: float) -> Contro
 		report.name = "ReportOpponentButton"
 		report.text = Localization.text("신고")
 		report.flat = true
-		report.add_theme_font_size_override("font_size", 11)
+		report.add_theme_font_size_override("font_size", 12)
 		report.add_theme_color_override("font_color", UIKit.TEXT_DIM)
 		report.pressed.connect(func(): preload("res://scripts/screens/ReportDialog.gd").show(main))
 		card_row.add_child(report)

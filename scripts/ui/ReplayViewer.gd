@@ -460,7 +460,7 @@ func _build_top_bar() -> void:
 	headline.size = Vector2(220, 18)
 	headline.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	headline.text = "리플레이"
-	headline.add_theme_font_size_override("font_size", 11)
+	headline.add_theme_font_size_override("font_size", 12)
 	headline.add_theme_color_override("font_color", UIKit.GOLD)
 	timer_inner.add_child(headline)
 

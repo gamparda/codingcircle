@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Visual regression captures for the UI.
+
+    python tools/ui_capture.py captures/after                         # desk + phone PNGs of ~60 screens
+    python tools/ui_capture.py captures/after --compare captures/before  # also before|after sheets
+
+Runs tools/ui_audit_screens.gd and tools/ui_audit_dialogs.gd in a real window (not headless) at 1920x1080,
+once as a desktop and once with the touch layout forced. The audits put throwaway progress in memory and play
+a short battle, which writes replays and settings into the game's user data folder: this script copies that
+folder first and puts it back afterwards, so the installed game, source runs and tests see no change.
+
+With --compare, every capture that exists in both folders becomes one image, before on the left and after on
+the right, in <out>/compare/. Needs Pillow (tools/requirements.txt).
+
+Godot comes from $GODOT, then $GODOT_CONSOLE, then the same search tools/run_suite.py uses.
+"""
+import argparse
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+AUDITS = ["res://tools/ui_audit_screens.gd", "res://tools/ui_audit_dialogs.gd"]
+
+
+def find_godot() -> str:
+    for name in ("GODOT", "GODOT_CONSOLE"):
+        if os.environ.get(name):
+            return os.environ[name]
+    sys.path.insert(0, str(ROOT / "tools"))
+    from run_suite import find_godot as suite_godot
+    return suite_godot()
+
+
+def user_data_dir() -> pathlib.Path:
+    text = (ROOT / "project.godot").read_text(encoding="utf-8")
+    name = re.search(r'^config/name="(.*)"', text, re.M).group(1)
+    # Godot replaces characters a folder name cannot hold.
+    folder = re.sub(r'[\\/:*?"<>|]', "-", name)
+    if sys.platform == "win32":
+        base = pathlib.Path(os.environ["APPDATA"]) / "Godot" / "app_userdata"
+    elif sys.platform == "darwin":
+        base = pathlib.Path.home() / "Library" / "Application Support" / "Godot" / "app_userdata"
+    else:
+        base = pathlib.Path(os.environ.get("XDG_DATA_HOME", pathlib.Path.home() / ".local" / "share")) / "godot" / "app_userdata"
+    return base / folder
+
+
+def capture(godot: str, out: pathlib.Path) -> bool:
+    ok = True
+    for variant, extra in (("desk", []), ("phone", ["--touch"])):
+        target = out / variant
+        target.mkdir(parents=True, exist_ok=True)
+        for audit in AUDITS:
+            run = subprocess.run([godot, "--path", str(ROOT), "--resolution", "1920x1080", "--script", audit, "--",
+                                  "--out=" + target.as_posix(), *extra], capture_output=True, text=True, encoding="utf-8", errors="replace")
+            log = run.stdout + run.stderr
+            done = "CAPTURES_DONE" in log
+            for line in log.splitlines():
+                if "SCRIPT ERROR" in line or line.startswith("MISSING"):
+                    print("  " + line)
+            print("%-6s %-40s %s" % (variant, audit.rsplit("/", 1)[-1], "ok" if done else "FAILED"))
+            ok = ok and done
+    return ok
+
+
+def compare(before: pathlib.Path, after: pathlib.Path) -> int:
+    from PIL import Image, ImageDraw
+    sheets = after / "compare"
+    sheets.mkdir(exist_ok=True)
+    count = 0
+    for variant in ("desk", "phone"):
+        for shot in sorted((after / variant).glob("*.png")):
+            old = before / variant / shot.name
+            if not old.exists():
+                continue
+            left, right = Image.open(old).convert("RGB"), Image.open(shot).convert("RGB")
+            width, height = 960, 540
+            sheet = Image.new("RGB", (width * 2 + 8, height + 28), (24, 18, 14))
+            sheet.paste(left.resize((width, height)), (0, 28))
+            sheet.paste(right.resize((width, height)), (width + 8, 28))
+            draw = ImageDraw.Draw(sheet)
+            draw.text((8, 8), "before · " + shot.stem, fill=(200, 180, 150))
+            draw.text((width + 16, 8), "after · " + shot.stem, fill=(243, 197, 106))
+            sheet.save(sheets / ("%s_%s.png" % (variant, shot.stem)))
+            count += 1
+    return count
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("out", type=pathlib.Path, help="folder for the captures (desk/ and phone/ inside)")
+    parser.add_argument("--compare", type=pathlib.Path, help="an earlier capture folder to put side by side")
+    args = parser.parse_args()
+    godot = find_godot()
+    data = user_data_dir()
+    with tempfile.TemporaryDirectory() as temp:
+        snapshot = pathlib.Path(temp) / "userdata"
+        if data.exists():
+            shutil.copytree(data, snapshot)
+        try:
+            ok = capture(godot, args.out.resolve())
+        finally:
+            shutil.rmtree(data, ignore_errors=True)
+            if snapshot.exists():
+                shutil.copytree(snapshot, data)
+            print("user data restored: " + str(data))
+    if args.compare:
+        print("%d comparison sheets in %s" % (compare(args.compare.resolve(), args.out.resolve()), args.out / "compare"))
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

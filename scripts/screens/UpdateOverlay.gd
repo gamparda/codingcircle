@@ -36,7 +36,7 @@ static func _on_update_started(main, version: String) -> void:
 	overline.position = Vector2(0, 38)
 	overline.size = Vector2(600, 22)
 	overline.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	overline.add_theme_font_size_override("font_size", 11)
+	overline.add_theme_font_size_override("font_size", 12)
 	overline.add_theme_color_override("font_color", Color("#8f98ad"))
 	inner.add_child(overline)
 	var title := Label.new()

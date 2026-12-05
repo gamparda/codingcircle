@@ -16,3 +16,6 @@ addons/keepfall_signin/bin/
 native/bin/
 native/godot-cpp/
 native/build*/
+
+# UI capture output (tools/ui_capture.py)
+/captures/

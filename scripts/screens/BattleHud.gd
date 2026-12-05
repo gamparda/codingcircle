@@ -499,7 +499,7 @@ static func _add_spawn_button(main, row: HBoxContainer, title: String, kind: Str
 	repeat_hint.size = Vector2(96, 20)
 	repeat_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	repeat_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	repeat_hint.add_theme_font_size_override("font_size", 11)
+	repeat_hint.add_theme_font_size_override("font_size", 12)
 	repeat_hint.add_theme_color_override("font_color", UIKit.GOLD)
 	var repeat_style := StyleBoxFlat.new()
 	repeat_style.bg_color = UIKit.SURFACE_WINDOW
@@ -638,7 +638,7 @@ static func _add_purchase_labels(main, button: Button, key_text: String) -> void
 	state.size = Vector2(106, 16)
 	state.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	state.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	state.add_theme_font_size_override("font_size", 10)
+	state.add_theme_font_size_override("font_size", 12)
 	state.add_theme_color_override("font_color", UIKit.GOLD)
 	state.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var pill := StyleBoxFlat.new()

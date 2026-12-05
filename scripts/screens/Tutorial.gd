@@ -2,16 +2,18 @@ extends RefCounted
 ## Tutorial: screen/UI code moved out of Main.gd. `main` is the Main node; state stays on Main.
 
 const Localization = preload("res://scripts/Localization.gd")
+const UIKit = preload("res://scripts/ui/UIKit.gd")
 
 static func _begin_tutorial(main) -> void:
 	main.tutorial_step = 0
 	var banner := PanelContainer.new()
 	banner.name = "FirstBattleGuide"
-	banner.position = Vector2(320, 94)
+	# Below the top row (menu, speed, goal hint) so it covers none of it; still above the battlefield's units.
+	banner.position = Vector2(320, 140)
 	banner.custom_minimum_size = Vector2(640, 68)
 	banner.size = Vector2(640, 68)
 	banner.z_index = 20
-	banner.add_theme_stylebox_override("panel", main._panel_style(Color("#151c2c"), Color("#f6c85f"), 12))
+	banner.add_theme_stylebox_override("panel", UIKit.with_margins(UIKit.hud_box(UIKit.GOLD, 10), 16, 8))
 	main.root_background.add_child(banner)
 	main.tutorial_banner = banner
 	# The hint and the skip button share one row, so the button never sticks out of the banner.
@@ -26,9 +28,9 @@ static func _begin_tutorial(main) -> void:
 	main.tutorial_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	main.tutorial_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	main.tutorial_hint.add_theme_font_size_override("font_size", 16)
-	main.tutorial_hint.add_theme_color_override("font_color", Color("#f5f7fb"))
+	main.tutorial_hint.add_theme_color_override("font_color", UIKit.TEXT)
 	row.add_child(main.tutorial_hint)
-	var skip = main._styled_button(Localization.text("건너뛰기"), Color("#697386"), false)
+	var skip = main._styled_button(Localization.text("건너뛰기"), UIKit.EDGE, false)
 	skip.name = "SkipFirstBattleGuide"
 	skip.custom_minimum_size = Vector2(104, 44)
 	skip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
