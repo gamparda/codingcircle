@@ -83,8 +83,9 @@ func run() -> void:
 	for required_card in ["탱커", "검사", "궁수", "마법사", "방벽", "늪", "포탑", "발전기"]:
 		expect_true(deck_text.contains(required_card), "deck editor exposes %s" % required_card)
 	expect_true(not deck_text.contains("점프대"), "deck editor removes jump pad")
-	expect_true(deck_text.contains("선택됨"), "selected deck cards have an explicit selected marker")
-	expect_true(deck_text.contains("선택 가능"), "unselected deck cards have an explicit available marker")
+	var deck_cards: Array = main.find_children("DeckUnit_*", "Button", true, false) + main.find_children("DeckStructure_*", "Button", true, false)
+	expect_true(deck_cards.any(func(card): return card.button_pressed) and deck_cards.all(func(card): return card.find_child("SelectedBadge", false, false).visible == card.button_pressed), "picked deck cards carry the ✓ badge and the others do not")
+	expect_true(main.find_child("DeckStrip", true, false) != null and main.find_children("DeckStripSlot*", "Button", true, false).filter(func(slot): return not slot.disabled).size() == deck_cards.filter(func(card): return card.button_pressed).size(), "the deck strip shows one filled slot per pick")
 
 	main._build_settings_screen()
 	await process_frame

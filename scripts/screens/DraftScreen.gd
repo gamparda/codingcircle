@@ -5,6 +5,8 @@ const Localization = preload("res://scripts/Localization.gd")
 const UIKit = preload("res://scripts/ui/UIKit.gd")
 const DraftMatch = preload("res://scripts/DraftMatch.gd")
 const MetaStats = preload("res://scripts/MetaStats.gd")
+const UnitCard = preload("res://scripts/ui/UnitCard.gd")
+const SIDE_WIDTH := 280.0
 
 static func _build_draft_screen(main, stage: int = 3) -> void:
 	var draft := DraftMatch.Draft.new(stage)
@@ -25,32 +27,47 @@ static func _build_draft_screen(main, stage: int = 3) -> void:
 		stage_picker.add_item("%02d단계 · %s" % [number, ServerAI.stage_name(number)], number)
 	stage_picker.select(draft.stage - ServerAI.MIN_STAGE)
 	top.add_child(stage_picker)
+	# The pool on the left, both drafted decks and the actions in a side column: the picks stay in view
+	# instead of falling off the bottom under twenty cards.
+	var body := HBoxContainer.new()
+	body.name = "DraftBody"
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", UIKit.SPACE_L)
+	column.add_child(body)
 	var grid := GridContainer.new()
 	grid.name = "DraftPool"
 	grid.columns = 4
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
-	column.add_child(grid)
+	grid.add_theme_constant_override("h_separation", UIKit.SPACE_S)
+	grid.add_theme_constant_override("v_separation", UIKit.SPACE_S)
+	body.add_child(grid)
 	var cards := {}
 	for kind in DraftMatch.pool():
-		var card := _card(String(kind))
+		var card := _card(String(kind), DraftMatch.pool().size() > 16)
 		cards[kind] = card
 		grid.add_child(card)
-	var rows := HBoxContainer.new()
-	rows.add_theme_constant_override("separation", 24)
-	column.add_child(rows)
+	var side := PanelContainer.new()
+	side.name = "DraftSide"
+	side.custom_minimum_size.x = SIDE_WIDTH
+	side.add_theme_stylebox_override("panel", UIKit.with_margins(UIKit.panel_box(UIKit.EDGE), UIKit.SPACE_L, UIKit.SPACE_L))
+	body.add_child(side)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", UIKit.SPACE_L)
+	side.add_child(rows)
 	var mine_row := _pick_row("내 덱", UIKit.TEAM_BLUE, "DraftMine")
 	var theirs_row := _pick_row("상대 덱", UIKit.TEAM_RED, "DraftTheirs")
 	rows.add_child(mine_row.root)
 	rows.add_child(theirs_row.root)
+	var push := Control.new()
+	push.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rows.add_child(push)
 	var start = main._styled_button(Localization.text("전투 시작"), UIKit.ACCENT, true)
 	start.name = "DraftStart"
 	start.custom_minimum_size.y = 52
-	column.add_child(start)
+	rows.add_child(start)
 	var again = main._styled_button(Localization.text("다시 뽑기"), UIKit.TEAL, false)
 	again.name = "DraftReset"
-	column.add_child(again)
+	rows.add_child(again)
 
 	var refresh := func():
 		for kind in cards:
@@ -78,51 +95,41 @@ static func _label(text: String, size: int, color: Color) -> Label:
 	label.add_theme_color_override("font_color", color)
 	return label
 
-static func _card(kind: String) -> Button:
+## The shared portrait card (scripts/ui/UnitCard.gd); a draft card is a plain button: one press drafts it.
+static func _card(kind: String, compact: bool = false) -> Button:
 	var stats: Dictionary = BattleModel.UNIT_STATS[kind]
 	var community := MetaStats.kind_text("units", kind)
 	var card := Button.new()
 	card.name = "DraftCard_" + kind
-	card.custom_minimum_size = Vector2(250, 92)
+	card.custom_minimum_size = Vector2(176, 70) if compact else Vector2(220, 92)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	card.text = "%s\n%s\n%s" % [BattleModel.UNIT_NAMES[kind], Localization.text("비용 %d · HP %d") % [int(stats.cost), int(stats.hp)], community if community != "" else BattleModel.unit_role(kind)]
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	card.text = "%s · %d\n%s\n%s" % [BattleModel.UNIT_NAMES[kind], int(stats.cost), Localization.text("체력 %d · 공격 %d") % [int(stats.hp), int(stats.damage)], community if community != "" else BattleModel.unit_role(kind)]
 	card.tooltip_text = BattleModel.unit_stat_summary(kind)
-	UIKit.style_button(card, UIKit.UNIT_COLORS.get(kind, UIKit.ACCENT), false, 13)
-	var icon := TextureRect.new()
-	icon.texture = load("res://assets/units/%s.png" % ("tanker" if kind == "shield" else kind))
-	# Expand mode first: with the default mode the texture's own size is the minimum and `size` snaps back to it.
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.custom_minimum_size = Vector2(56, 80)
-	icon.position = Vector2(8, 6)
-	icon.size = Vector2(56, 80)
-	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_child(icon)
-	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
-		var style := card.get_theme_stylebox(state).duplicate()
-		style.content_margin_left = 74
-		card.add_theme_stylebox_override(state, style)
+	card.set_meta("deck_compact", compact)
+	UnitCard.dress(card, UIKit.UNIT_COLORS.get(kind, UIKit.ACCENT), kind, true)
 	return card
 
 static func _pick_row(title: String, color: Color, node_name: String) -> Dictionary:
 	var root := VBoxContainer.new()
 	root.name = node_name
 	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	root.add_child(_label(title, 14, color.lightened(0.25)))
+	root.add_theme_constant_override("separation", UIKit.SPACE_XS)
+	root.add_child(_label(title, UIKit.FONT_CAPTION, color.lightened(0.25)))
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 8)
 	root.add_child(line)
 	var slots: Array = []
 	for index in DraftMatch.PICKS_PER_SIDE:
+		var frame := PanelContainer.new()
+		frame.add_theme_stylebox_override("panel", UIKit.with_margins(UIKit.box(UIKit.SURFACE_WINDOW, UIKit.SURFACE_WINDOW, UIKit.LINE.lerp(color, 0.35), 8, 1.0, 0.0, Color(0, 0, 0, 0), 0.0), 2, 2))
+		line.add_child(frame)
 		var slot := TextureRect.new()
-		slot.custom_minimum_size = Vector2(54, 72)
+		slot.custom_minimum_size = Vector2(50, 60)
 		slot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		slot.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		slot.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		line.add_child(slot)
+		frame.add_child(slot)
 		slots.append(slot)
 	return {"root": root, "slots": slots}
 

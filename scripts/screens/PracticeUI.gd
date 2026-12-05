@@ -135,29 +135,59 @@ static func record_line(record: Dictionary) -> String:
 
 static func _show_practice_deck(main) -> void:
 	if main.campaign_mode: return
-	var column = main._action_panel("연습 상대 덱",Rect2(220,70,840,580))
-	column.add_child(MultiplayerUI.label("병력 4종 · 전술 4종",15,MultiplayerUI.MUTED))
+	var UnitCard = load("res://scripts/ui/UnitCard.gd")
+	var column = main._action_panel("연습 상대 덱",Rect2(120,36,1040,648))
 	var units: Array = main.practice.enemy_units.duplicate() if not main.practice.enemy_units.is_empty() else ServerAI.stage_unit_deck(main.current_ai_stage)
 	var structures: Array = main.practice.enemy_structures.duplicate() if not main.practice.enemy_structures.is_empty() else ServerAI.stage_structure_deck(main.current_ai_stage)
-	var unit_grid := GridContainer.new(); unit_grid.columns=4; unit_grid.add_theme_constant_override("h_separation",12); column.add_child(unit_grid)
+	var counter := MultiplayerUI.label("",UIKit.FONT_CAPTION,UIKit.TEXT_MUTED); counter.name = "PracticeDeckCounter"; column.add_child(counter)
+	var refresh := func(): counter.text = Localization.text("병력 %d/%d · 전술 %d/%d — 카드를 눌러 넣고 빼세요") % [units.size(),BattleModel.DECK_SIZE,structures.size(),BattleModel.DECK_SIZE]
+	# The same portrait cards as the deck editor, in compact form: picked ones carry the gold edge and ✓.
+	var add_grid := func(title: String, columns: int) -> GridContainer:
+		column.add_child(MultiplayerUI.label(title,UIKit.FONT_CAPTION,UIKit.GOLD))
+		var grid := GridContainer.new(); grid.columns = columns
+		grid.add_theme_constant_override("h_separation",UIKit.SPACE_S); grid.add_theme_constant_override("v_separation",UIKit.SPACE_S)
+		column.add_child(grid)
+		return grid
+	var unit_grid: GridContainer = add_grid.call(Localization.text("병력"),5)
+	unit_grid.name = "PracticeDeckUnits"
 	for kind in BattleModel.UNIT_NAMES:
-		if kind=="skeleton": continue
-		var button := CheckButton.new(); button.text = BattleModel.UNIT_NAMES[kind]; button.button_pressed = units.has(kind); button.toggled.connect(func(on):
+		if not BattleModel.UNIT_STATS.has(kind): continue
+		var card := Button.new(); card.name = "PracticeUnit_" + kind; card.toggle_mode = true
+		card.text = "%s\n%s" % [BattleModel.UNIT_NAMES[kind], Localization.text("비용 %d") % int(BattleModel.UNIT_STATS[kind].cost)]
+		card.tooltip_text = BattleModel.unit_stat_summary(kind)
+		card.custom_minimum_size = Vector2(184,52); card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.set_meta("deck_compact", true); card.set_pressed_no_signal(units.has(kind))
+		UnitCard.dress(card, UIKit.UNIT_COLORS.get(kind, UIKit.ACCENT), kind, true)
+		card.toggled.connect(func(on):
 			if on: units.append(kind)
-			else: units.erase(kind)); unit_grid.add_child(button)
-	var structure_grid := GridContainer.new(); structure_grid.columns=4; column.add_child(structure_grid)
+			else: units.erase(kind)
+			refresh.call())
+		unit_grid.add_child(card)
+	var structure_grid: GridContainer = add_grid.call(Localization.text("전술"),5)
+	structure_grid.name = "PracticeDeckTactics"
 	for kind in BattleModel.STRUCTURE_STATS:
-		var button := CheckButton.new(); button.text = BattleModel.STRUCTURE_NAMES[kind]; button.button_pressed = structures.has(kind); button.toggled.connect(func(on):
+		var card := Button.new(); card.name = "PracticeTactic_" + kind; card.toggle_mode = true
+		card.text = "%s · %d" % [BattleModel.STRUCTURE_NAMES[kind], int(BattleModel.STRUCTURE_STATS[kind].cost)]
+		card.tooltip_text = BattleModel.tactic_role(kind)
+		card.custom_minimum_size = Vector2(184,44); card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.set_meta("deck_compact", true); card.set_pressed_no_signal(structures.has(kind))
+		UnitCard.dress(card, Color("#c9a0ff") if BattleModel.is_spell(kind) else Color("#3ec6b0"), kind, false)
+		card.toggled.connect(func(on):
 			if on: structures.append(kind)
-			else: structures.erase(kind)); structure_grid.add_child(button)
+			else: structures.erase(kind)
+			refresh.call())
+		structure_grid.add_child(card)
+	refresh.call()
 	var error := MultiplayerUI.label("",15,Color("#ff8a96")); column.add_child(error)
-	MultiplayerUI.button(main,column,"적용","ApplyPracticeDeck",func():
-		if not main.practice.set_enemy_deck(units,structures): error.text="서로 다른 병력 4종과 전술 4종을 선택하세요."; return
+	var footer := MultiplayerUI.footer(column)
+	MultiplayerUI.button(main,footer,"닫기","ClosePracticeDeck",main._dismiss_action_overlay).custom_minimum_size.x = 140
+	MultiplayerUI.footer_spacer(footer)
+	MultiplayerUI.button(main,footer,"단계 기본 덱","DefaultPracticeDeck",func(): main.practice.enemy_units.clear(); main.practice.enemy_structures.clear(); main._dismiss_action_overlay(); main._restart_practice() if main.battle_active and main.local_ai_mode else main._build_ai_stage_screen(false)).custom_minimum_size.x = 180
+	MultiplayerUI.button(main,footer,"적용","ApplyPracticeDeck",func():
+		if not main.practice.set_enemy_deck(units,structures): error.text=Localization.text("서로 다른 병력 4종과 전술 4종을 선택하세요."); return
 		main._dismiss_action_overlay()
 		if main.battle_active and main.local_ai_mode: main._restart_practice()
-	)
-	MultiplayerUI.button(main,column,"단계 기본 덱","DefaultPracticeDeck",func(): main.practice.enemy_units.clear(); main.practice.enemy_structures.clear(); main._dismiss_action_overlay(); main._restart_practice() if main.battle_active and main.local_ai_mode else main._build_ai_stage_screen(false))
-	MultiplayerUI.button(main,column,"닫기","ClosePracticeDeck",main._dismiss_action_overlay)
+	,true).custom_minimum_size.x = 240
 
 ## Practice's speed toggle beside the ☰ menu (reset and the enemy deck are in the pause menu).
 static func _add_practice_controls(main, row: Control) -> void:

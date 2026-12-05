@@ -9,6 +9,8 @@ const DeckSimulatorPanel = preload("res://scripts/ui/DeckSimulatorPanel.gd")
 const MetaStats = preload("res://scripts/MetaStats.gd")
 const ServerLink = preload("res://scripts/ServerLink.gd")
 const DECK_SCREEN := preload("res://scenes/ui/DeckScreen.tscn")
+const UnitCard = preload("res://scripts/ui/UnitCard.gd")
+const DeckStrip = preload("res://scripts/ui/DeckStrip.gd")
 
 static func _build_deck_screen(main, preset_index: int = -1) -> void:
 	var index := int(main.save_data.last_deck) if preset_index < 0 else clampi(preset_index, 0, SaveData.DECK_PRESETS - 1)
@@ -24,6 +26,8 @@ static func _build_deck_screen(main, preset_index: int = -1) -> void:
 	var tabs: HBoxContainer = column.get_node("Tabs")
 	for tab_index in SaveData.DECK_PRESETS:
 		var tab = main._styled_button(String(main.save_data.deck_presets[tab_index].name), Color("#d0803a"), tab_index == index)
+		tab.name = "DeckTab%d" % tab_index
+		UIKit.restyle_tab(tab, tab_index == index)
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.pressed.connect(main._build_deck_screen.bind(tab_index))
 		tabs.add_child(tab)
@@ -59,7 +63,7 @@ static func _build_deck_screen(main, preset_index: int = -1) -> void:
 		var card_text := Localization.text("%s · 비용 %d\nHP %d · 공격 %d · 사거리 %d\n%s") % [unit_names[kind], int(stats.cost), int(stats.hp), int(stats.damage), int(stats.range), role]
 		if wide_roster:
 			# Narrow cards: short labels; the full numbers are in the tooltip and the long-press panel.
-			card_text = Localization.text("%s · %d\nHP %d · 공 %d · 사 %d\n%s") % [unit_names[kind], int(stats.cost), int(stats.hp), int(stats.damage), int(stats.range), role]
+			card_text = Localization.text("%s · %d\n체력 %d · 공격 %d\n%s") % [unit_names[kind], int(stats.cost), int(stats.hp), int(stats.damage), role]
 		elif kind == "healer":
 			card_text = Localization.text("%s · 비용 %d\nHP %d · 범위 %d · 쿨 %d초\n공속 +%d%% 영구 · 상한 +%d%%") % [unit_names[kind], int(stats.cost), int(stats.hp), int(stats.range), int(stats.interval), roundi(BattleModel.SUPPORT_INCREMENT * 100.0), roundi(BattleModel.SUPPORT_INCREMENT * BattleModel.SUPPORT_MAX_STACKS * 100.0)]
 		var card = main._styled_button(card_text, Color("#5b8cff"), false)
@@ -83,11 +87,12 @@ static func _build_deck_screen(main, preset_index: int = -1) -> void:
 	for kind in structure_stats.keys():
 		var stats: Dictionary = structure_stats[kind]
 		# Compact two-line cards: nine tactic cards share two rows; the full description is the tooltip.
-		var card_text := Localization.text("%s · %d · HP %d") % [structure_names[kind], int(stats.cost), int(stats.hp)] if BattleModel.has_health(kind) else Localization.text("%s · %d · %d초") % [structure_names[kind], int(stats.cost), int(stats.get("lifetime", 0))]
+		var card_text := Localization.text("%s · %d · 체력 %d") % [structure_names[kind], int(stats.cost), int(stats.hp)] if BattleModel.has_health(kind) else Localization.text("%s · %d · %d초") % [structure_names[kind], int(stats.cost), int(stats.get("lifetime", 0))]
 		if BattleModel.is_spell(kind):
 			card_text = Localization.text("%s · %d · 쿨 %d초") % [structure_names[kind], int(stats.cost), int(stats.cooldown)]
 		var card = main._styled_button(card_text, Color("#3d8f83"), false)
 		card.name = "DeckStructure_" + kind
+		card.set_meta("deck_compact", true) # the gold edge and badge mark the pick; no ✓/○ line on a two-line card
 		card.add_theme_font_size_override("font_size", 13)
 		main._configure_deck_card(card, card_text, Color("#3d8f83"), selected.structures.has(kind))
 		card.tooltip_text = "%s\n%s" % [card_text, BattleModel.tactic_role(kind)]
@@ -107,6 +112,21 @@ static func _build_deck_screen(main, preset_index: int = -1) -> void:
 	for card in unit_buttons.values() + structure_buttons.values():
 		card.toggled.connect(func(_pressed): refresh_counter.call())
 	refresh_counter.call()
+	DeckStrip.add(name_row, unit_buttons, structure_buttons)
+	# ● on the open preset's tab while the picks or the name differ from what is saved.
+	var current_tab: Button = tabs.get_child(index)
+	var saved_name := String(selected.name)
+	var refresh_dirty := func():
+		var dirty := name_edit.text != saved_name
+		for kind in unit_buttons:
+			dirty = dirty or unit_buttons[kind].button_pressed != selected.units.has(kind)
+		for kind in structure_buttons:
+			dirty = dirty or structure_buttons[kind].button_pressed != selected.structures.has(kind)
+		current_tab.text = (Localization.text(saved_name) + "  ●") if dirty else Localization.text(saved_name)
+		current_tab.tooltip_text = Localization.text("저장하지 않은 변경이 있습니다") if dirty else ""
+	for card in unit_buttons.values() + structure_buttons.values():
+		card.toggled.connect(func(_pressed): refresh_dirty.call())
+	name_edit.text_changed.connect(func(_text): refresh_dirty.call())
 	_add_role_filter(frame.actions, unit_buttons)
 	ServerLink.run(main, func(): main.network.send_stats_request([]), Callable(), false)
 	var refresh_chips := func(_data):
@@ -152,8 +172,8 @@ static func _build_deck_screen(main, preset_index: int = -1) -> void:
 	var simulate := Button.new()
 	simulate.name = "DeckSimulateButton"
 	simulate.text = Localization.text("덱 시뮬레이션")
-	simulate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	UIKit.style_button(simulate, UIKit.TEAL, false, 16)
+	simulate.custom_minimum_size.x = 200
+	UIKit.style_button(simulate, UIKit.TEAL, false, 15)
 	column.get_node("Actions").add_child(simulate)
 	column.get_node("Actions").move_child(simulate, 1)
 	simulate.pressed.connect(func():
@@ -176,7 +196,11 @@ static func _build_deck_screen(main, preset_index: int = -1) -> void:
 		panel.setup(picked_units, picked_structures, 3)
 		MultiplayerUI.button(main, dialog, "닫기", "CloseSimulatorButton", main._dismiss_action_overlay))
 	var back: Button = column.get_node("Actions/DeckCancelButton")
-	UIKit.style_button(back, Color("#697386"), false, 16)
+	UIKit.style_button(back, Color("#697386"), false, 15)
+	back.size_flags_horizontal = Control.SIZE_FILL
+	back.custom_minimum_size.x = 160
+	# Cancel left, save (the one main action) wide on the right.
+	column.get_node("Actions").move_child(back, 0)
 	back.text = Localization.text("취소")
 	back.pressed.connect(func(): _leave(main))
 	frame.adopt_back(back)
@@ -213,7 +237,7 @@ static func _add_role_filter(parent: Control, unit_buttons: Dictionary) -> void:
 		for kind in unit_buttons:
 			unit_buttons[kind].modulate = Color.WHITE if role == "all" or kinds.has(kind) else Color(1, 1, 1, 0.32)
 		for chip in chips:
-			UIKit.restyle(chip, UIKit.TEAL, String(chip.get_meta("role")) == role)
+			UIKit.restyle_tab(chip, String(chip.get_meta("role")) == role)
 	for entry in ROLE_FILTERS:
 		var chip := Button.new()
 		chip.name = "DeckRole_" + String(entry[0])
@@ -252,101 +276,9 @@ static func _configure_deck_card(main, card: Button, base_text: String, color: C
 	main._refresh_deck_card(card)
 	card.toggled.connect(func(_pressed): main._refresh_deck_card(card))
 
-## Replaces the flat button look with a portrait card: art on the left, text on the right,
-## gold frame and a check badge when selected.
+## The shared portrait card (scripts/ui/UnitCard.gd).
 static func _dress_card(card: Button, color: Color, kind: String, is_unit: bool) -> void:
-	card.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART # wrapped text must not widen the grid beyond the panel
-	card.add_theme_font_size_override("font_size", 11)
-	card.add_theme_color_override("font_pressed_color", Color.WHITE)
-	card.add_theme_color_override("font_hover_pressed_color", Color.WHITE)
-	var normal := UIKit.box(UIKit.SURFACE_HI.lerp(color, 0.10), UIKit.SURFACE.darkened(0.14), Color(color.r, color.g, color.b, 0.45), 14, 1.0, 0.45, Color(0, 0, 0, 0), 0.08)
-	var hover := UIKit.box(UIKit.SURFACE_HI.lerp(color, 0.22), UIKit.SURFACE.lerp(color, 0.08), color.lightened(0.3), 14, 1.5, 0.8, Color(color.r, color.g, color.b, 0.45), 0.16)
-	var chosen := UIKit.box(UIKit.SURFACE_HI.lerp(color, 0.42), UIKit.SURFACE.lerp(color, 0.20), UIKit.GOLD, 14, 2.0, 0.9, Color(1.0, 0.84, 0.4, 0.45), 0.2)
-	var chosen_hover := UIKit.box(UIKit.SURFACE_HI.lerp(color, 0.52), UIKit.SURFACE.lerp(color, 0.28), UIKit.GOLD.lightened(0.2), 14, 2.0, 1.0, Color(1.0, 0.84, 0.4, 0.55), 0.24)
-	var map := {"normal": normal, "hover": hover, "pressed": chosen, "hover_pressed": chosen_hover, "disabled": normal}
-	for state in map:
-		var style: StyleBox = map[state].duplicate()
-		var compact := bool(card.get_meta("deck_compact", false))
-		style.content_margin_left = (62 if compact else 90) if is_unit else 50
-		style.content_margin_right = 8
-		style.content_margin_top = (5 if compact else 8) if is_unit else 4
-		style.content_margin_bottom = (5 if compact else 8) if is_unit else 4
-		card.add_theme_stylebox_override(state, style)
-	UIKit.juice(card, 1.015)
-	var art := Control.new()
-	art.name = "CardArt"
-	art.position = Vector2(8, 0) if is_unit else Vector2(4, 0)
-	art.size = Vector2(80, 108) if is_unit else Vector2(44, 60)
-	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_child(art)
-	art.draw.connect(func():
-		var compact_art := bool(card.get_meta("deck_compact", false))
-		var center := Vector2((30 if compact_art else 40) if is_unit else 22, card.size.y * 0.5)
-		var outer := (28.0 if compact_art else 38.0) if is_unit else 20.0
-		for i in 5:
-			var t := float(i) / 4.0
-			art.draw_circle(center, outer - t * outer * 0.58, Color(color.r, color.g, color.b, 0.07 + t * 0.08)))
-	card.resized.connect(art.queue_redraw)
-	if is_unit:
-		var sprite := Sprite2D.new()
-		sprite.name = "DeckUnitPortrait"
-		sprite.texture = load("res://assets/units/%s.png" % ("tanker" if kind == "shield" else kind))
-		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		var compact_sprite := bool(card.get_meta("deck_compact", false))
-		sprite.scale = Vector2(0.16, 0.16) if compact_sprite else Vector2(0.2, 0.2)
-		art.add_child(sprite)
-		var place := func(): sprite.position = Vector2(30 if compact_sprite else 40, card.size.y * 0.5)
-		card.resized.connect(place)
-		place.call()
-	else:
-		var emblem := Label.new()
-		emblem.text = {"wall": "▤", "swamp": "≈", "turret": "⌖", "generator": "⚡", "lightning": "ϟ", "fireball": "✹", "frost": "✳", "blessing": "✚", "seraph": "✧"}.get(kind, "◆")
-		emblem.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		emblem.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		emblem.add_theme_font_size_override("font_size", 22)
-		var fit_emblem := func(): emblem.size = Vector2(44, card.size.y)
-		card.resized.connect(fit_emblem)
-		fit_emblem.call()
-		emblem.add_theme_color_override("font_color", color.lightened(0.25))
-		emblem.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		art.add_child(emblem)
-		var icon: Texture2D = preload("res://scripts/ui/SpellArt.gd").icon(kind)
-		if icon != null:
-			emblem.text = ""
-			var picture := TextureRect.new()
-			picture.name = "TacticIcon"
-			picture.texture = icon
-			picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			picture.size = Vector2(36, 36)
-			picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			art.add_child(picture)
-			var place_icon := func(): picture.position = Vector2(4, (card.size.y - 36.0) * 0.5)
-			card.resized.connect(place_icon)
-			place_icon.call()
-	var badge := Label.new()
-	badge.name = "SelectedBadge"
-	badge.text = "✓"
-	badge.size = Vector2(24, 24)
-	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	badge.add_theme_font_size_override("font_size", 14)
-	badge.add_theme_color_override("font_color", Color("#2b1d02"))
-	var pill := StyleBoxFlat.new()
-	pill.bg_color = UIKit.GOLD
-	pill.set_corner_radius_all(12)
-	pill.anti_aliasing = true
-	badge.add_theme_stylebox_override("normal", pill)
-	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_child(badge)
-	var place_badge := func(): badge.position = Vector2(card.size.x - 32, 8)
-	card.resized.connect(place_badge)
-	place_badge.call()
-	badge.visible = card.button_pressed
-	card.toggled.connect(func(pressed):
-		badge.visible = pressed
-		UIKit.UISounds.play("toggle"))
+	UnitCard.dress(card, color, kind, is_unit)
 
 static func _refresh_deck_card(main, card: Button) -> void:
 	if card.get_meta("deck_compact", false):

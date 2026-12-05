@@ -36,7 +36,7 @@ func setup(owner_main, growth_level: int, origin_reference: Dictionary = {}) -> 
 	view_state = main.battle_stats_state if reference.is_empty() else {}
 	_capture_sides(growth_level)
 	name = "BattleStatsBrowser"
-	add_theme_stylebox_override("panel", UIKit.with_margins(UIKit.panel_box(UIKit.TEAL, 16, 1.0), 22, 18))
+	add_theme_stylebox_override("panel", UIKit.with_margins(UIKit.panel_box(UIKit.EDGE, 12, 1.0), 22, 18))
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 8)
 	add_child(column)
@@ -54,9 +54,10 @@ func setup(owner_main, growth_level: int, origin_reference: Dictionary = {}) -> 
 		button.tooltip_text = "분류를 다시 선택하면 읽던 설명으로 돌아갑니다. 검색·진영·출전 조건을 바꾸면 처음부터 표시합니다."
 		button.toggle_mode = true
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.custom_minimum_size.y = 58
+		button.custom_minimum_size.y = 48
 		button.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
-		UIKit.style_button(button, UIKit.TEAL)
+		UIKit.style_button(button, UIKit.TEAL, false, 16)
+		UIKit.restyle_tab(button) # the pressed (chosen) category gets the gold edge
 		button.pressed.connect(_select_category.bind(index))
 		tab_row.add_child(button)
 		tabs.append(button)
@@ -188,14 +189,16 @@ func setup(owner_main, growth_level: int, origin_reference: Dictionary = {}) -> 
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 12)
 	column.add_child(actions)
+	var push := Control.new()
+	push.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	actions.add_child(push)
 	var close := Button.new()
 	close.name = "CloseUnitStatsButton"
 	close.text = "닫기 · Esc" if reference.is_empty() else "전장으로 닫기"
-	close.custom_minimum_size = Vector2(0, 58)
-	close.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	close.custom_minimum_size = Vector2(200, 48)
 	close.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 	close.tooltip_text = "오프라인 전투는 다른 정지 창이 없으면 이어집니다." if main.local_ai_mode else "온라인 전투는 계속 진행됩니다."
-	UIKit.style_button(close, UIKit.TEAL, true)
+	UIKit.style_button(close, UIKit.EDGE, false)
 	close.pressed.connect(main._dismiss_stats_panel)
 	actions.add_child(close)
 	focus_controls.append(close)
@@ -204,10 +207,9 @@ func setup(owner_main, growth_level: int, origin_reference: Dictionary = {}) -> 
 		back.name = "ReturnToBattleOverview"
 		back.text = ("병력 현황" if int(reference.category) == 0 else "구조물 현황") + "으로 돌아가기 · Esc"
 		back.tooltip_text = "원래 현황의 읽던 위치와 선택한 종류로 돌아갑니다."
-		back.custom_minimum_size.y = 58
-		back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		back.custom_minimum_size = Vector2(240, 48)
 		back.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
-		UIKit.style_button(back, UIKit.TEAL, true)
+		UIKit.style_button(back, UIKit.ACCENT, true)
 		back.pressed.connect(_return_to_overview)
 		actions.add_child(back)
 		focus_controls.append(back)

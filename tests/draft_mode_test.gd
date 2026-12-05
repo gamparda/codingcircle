@@ -67,8 +67,10 @@ func run() -> void:
 	await process_frame
 	var cards: Array = main.find_children("DraftCard_*", "Button", true, false)
 	check(cards.size() == pool.size(), "one card per unit")
-	var portrait: TextureRect = main.find_child("DraftCard_shield", true, false).get_child(0)
-	check(portrait.size.x <= 60.0 and portrait.size.y <= 84.0, "card portraits keep their small size (%s)" % [portrait.size])
+	var portrait: Control = main.find_child("DraftCard_shield", true, false).find_child("CardArt", false, false)
+	check(portrait != null and portrait.size.x <= 84.0 and portrait.size.y <= 108.0, "card portraits keep their small size")
+	var side: Control = main.find_child("DraftSide", true, false)
+	check(side != null and side.get_global_rect().end.y <= 720.0 and main.find_child("DraftStart", true, false).get_global_rect().end.y <= 720.0, "both drafted decks and the start button stay on screen")
 	var start: Button = main.find_child("DraftStart", true, false)
 	check(start.disabled, "the battle cannot start before the draft is done")
 	for round in DraftMatch.PICKS_PER_SIDE:
