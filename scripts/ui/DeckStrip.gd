@@ -75,7 +75,7 @@ static func _paint(slots: Array, summary: Label, unit_buttons: Dictionary, struc
 			slot.disabled = true
 	summary.text = summary_text(units)
 
-## Average unit cost and the role mix of the picked units, e.g. "평균 비용 40 · 근접 2 · 원거리 1 · 지원 1".
+## Average unit cost and the role mix of the picked units ("평균 비용 · 근접/원거리/지원" counts).
 static func summary_text(units: Array) -> String:
 	if units.is_empty():
 		return Localization.text("병력을 고르면 평균 비용과 역할 구성이 나옵니다")

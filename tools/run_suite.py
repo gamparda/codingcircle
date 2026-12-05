@@ -68,6 +68,8 @@ def run_one(godot: str, test: str, timeout: int) -> tuple:
 
 
 def main(argv: list) -> int:
+    # Test output is Korean; a Windows console (cp1252 on CI) must not crash while printing a failure.
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     wanted = argv[1:] or ["all"]
     names = DEFAULT if wanted == ["all"] else wanted
     unknown = [n for n in names if n not in SUITES]
