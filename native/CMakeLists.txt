@@ -6,6 +6,11 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(NOT GODOT_CPP_DIR)
 	set(GODOT_CPP_DIR ${CMAKE_SOURCE_DIR}/godot-cpp)
 endif()
+# template_release, never the default template_debug: a template_debug godot-cpp leaves the allocation header of
+# its containers to the engine, which only debug engines (editor, debug exports) add. In a release export that
+# header lands outside the block and corrupts the heap (glibc aborts on Linux; other platforms may run on). A
+# template_release godot-cpp adds the header itself, which is right under both engine kinds.
+set(GODOTCPP_TARGET template_release CACHE STRING "godot-cpp target (see above)" FORCE)
 add_subdirectory(${GODOT_CPP_DIR} godot-cpp)
 # The rules hash is a fingerprint of this source (tools/update_rules_hash.py). Game data carries the same hash
 # (scripts/BattleRulesHash.gd) and runs only on a library that reports it.
