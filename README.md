@@ -166,6 +166,7 @@ python tools/run_suite.py unit ui    # 일부만
 ```powershell
 python tools/ui_capture.py captures/before                            # 바꾸기 전
 python tools/ui_capture.py captures/after --compare captures/before   # 바꾼 뒤 · captures/after/compare/에 전후 비교
+python tools/ui_capture.py captures/after --only replays --desk         # 바꾼 화면만 · 데스크톱만 (이름은 tools/ui_audit_*.gd의 shot)
 ```
 
 ### 2. 게임과 서버 겸용 EXE

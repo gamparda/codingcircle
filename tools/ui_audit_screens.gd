@@ -4,12 +4,15 @@ extends SceneTree
 ##   godot --path . --resolution 1920x1080 --script res://tools/ui_audit_screens.gd -- --out=<dir> [--touch]
 
 var out_dir := ""
+var only: PackedStringArray = [] # --only=a,b: save just the shots whose name contains one of these
 var main
 
 func _init() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--out="):
 			out_dir = arg.trim_prefix("--out=")
+		elif arg.begins_with("--only="):
+			only = arg.trim_prefix("--only=").split(",", false)
 		elif arg == "--touch":
 			load("res://scripts/ui/UIKit.gd").force_touch = true
 	DirAccess.make_dir_recursive_absolute(out_dir)
@@ -23,6 +26,8 @@ func shot(name: String, frames: int = 4) -> void:
 	if is_instance_valid(auto_pause) and auto_pause.find_children("*", "Label", true, false).any(func(l): return l.text.contains("앱을 벗어나")):
 		auto_pause.visible = false
 		await process_frame
+	if not only.is_empty() and not Array(only).any(func(part): return name.contains(part)):
+		return
 	await RenderingServer.frame_post_draw
 	root.get_viewport().get_texture().get_image().save_png("%s/%s.png" % [out_dir, name])
 
@@ -68,6 +73,11 @@ func run() -> void:
 	main._build_records_screen()
 	await shot("08_records")
 	main._build_replay_list()
+	# The shelf reads replay files over several frames; shoot the cards, not the loading bar.
+	for i in 600:
+		if not root.find_children("*", "", true, false).any(func(node): return node.get("_loading") == true):
+			break
+		await process_frame
 	await shot("09_replays")
 	main._build_patch_notes_screen()
 	await shot("10_patchnotes")

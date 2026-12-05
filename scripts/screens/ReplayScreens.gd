@@ -775,10 +775,11 @@ static func _replay_card(main, path: String, replay: Dictionary, file_bytes: int
 	var card := PanelContainer.new()
 	card.name = "ReplayCard"
 	card.set_meta("replay_path", path)
-	card.custom_minimum_size.y = 84
-	card.add_theme_stylebox_override("panel", UIKit.with_margins(UIKit.box(UIKit.SURFACE_HI, UIKit.SURFACE, Color(tone.r, tone.g, tone.b, 0.45), 12, 1.0, 0.3, Color(0, 0, 0, 0), 0.08), 16, 10))
+	# Compact by default: result, title, both decks and 재생 on one line, the other actions in a quiet row
+	# below, and the deck text with its search chips folded under "덱 상세".
+	card.add_theme_stylebox_override("panel", UIKit.with_margins(UIKit.panel_box(tone.lerp(UIKit.EDGE, 0.5), 10, 0.0), 14, 10))
 	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 8)
+	content.add_theme_constant_override("separation", 6)
 	card.add_child(content)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
@@ -803,8 +804,9 @@ static func _replay_card(main, path: String, replay: Dictionary, file_bytes: int
 		title.text += "  ·  %s" % info.duration
 	if int(info.notes) > 0:
 		title.text += Localization.text("  ·  메모 %d개") % int(info.notes)
-	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	title.add_theme_font_size_override("font_size", 18)
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title.tooltip_text = title.text
+	title.add_theme_font_size_override("font_size", UIKit.FONT_HEADING)
 	text.add_child(title)
 	if not String(info.clip_range).is_empty():
 		var range_label := Label.new()
@@ -824,9 +826,8 @@ static func _replay_card(main, path: String, replay: Dictionary, file_bytes: int
 	stamp.add_theme_color_override("font_color", UIKit.TEXT_MUTED)
 	text.add_child(stamp)
 	if BattleReplay.is_protected(replay):
-		var badge := MultiplayerUI.label("✓ 정리 제외 · 전투와 메모 보존", 14, UIKit.TEAL)
+		var badge := MultiplayerUI.label("✓ 정리 제외", 12, UIKit.TEAL)
 		badge.name = "ReplayProtectedBadge"
-		badge.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		badge.tooltip_text = "최근 50개와 별도로 남습니다. 직접 삭제·데이터 초기화는 적용됩니다."
 		text.add_child(badge)
 	for side in 2:
@@ -838,7 +839,7 @@ static func _replay_card(main, path: String, replay: Dictionary, file_bytes: int
 			var icon := TextureRect.new()
 			icon.tooltip_text = "%s (%s)" % [BattleModel.UNIT_NAMES.get(kind, kind), kind]
 			icon.texture = load("res://assets/units/%s.png" % ("tanker" if kind == "shield" else kind))
-			icon.custom_minimum_size = Vector2(34, 46)
+			icon.custom_minimum_size = Vector2(30, 40)
 			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -848,27 +849,42 @@ static func _replay_card(main, path: String, replay: Dictionary, file_bytes: int
 			versus.text = "VS"
 			versus.add_theme_color_override("font_color", UIKit.TEXT_DIM)
 			row.add_child(versus)
-	_shelf_deck_preview(content, replay, shelf)
-	# Keep all actions reachable within the shelf width, including on touch devices.
-	var actions := HFlowContainer.new()
-	actions.name = "ReplayCardActions"
-	actions.alignment = FlowContainer.ALIGNMENT_END
-	actions.add_theme_constant_override("h_separation", 8)
-	actions.add_theme_constant_override("v_separation", 8)
-	content.add_child(actions)
-	var action_height := UIKit.TOUCH_MIN_HEIGHT if UIKit.is_touch() else 46.0
-	var play = main._styled_button("재생", UIKit.ACCENT, true)
+	var action_height := UIKit.TOUCH_MIN_HEIGHT if UIKit.is_touch() else 40.0
+	var play = main._styled_button("▶ 재생", UIKit.ACCENT, true)
 	play.name = "PlayReplayButton"
-	play.custom_minimum_size = Vector2(100, action_height)
+	play.custom_minimum_size = Vector2(120, UIKit.TOUCH_MIN_HEIGHT if UIKit.is_touch() else 48.0)
+	play.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	play.pressed.connect(func():
 		# Mouse/touch and keyboard launches all bookmark this exact file/action.
 		play.grab_focus()
 		main._play_replay(path))
-	actions.add_child(play)
+	row.add_child(play)
+	# Keep all actions reachable within the shelf width, including on touch devices.
+	var actions := HFlowContainer.new()
+	actions.name = "ReplayCardActions"
+	actions.add_theme_constant_override("h_separation", 6)
+	actions.add_theme_constant_override("v_separation", 6)
+	content.add_child(actions)
+	var details = main._styled_button("덱 상세 ▾", UIKit.EDGE, false)
+	details.name = "ReplayDeckDetailsToggle"
+	details.toggle_mode = true
+	details.custom_minimum_size = Vector2(110, action_height)
+	details.tooltip_text = "두 덱의 구성을 보고, 병력·구조물을 눌러 같은 구성의 전투를 찾습니다."
+	actions.add_child(details)
+	var push := Control.new()
+	push.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	push.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	actions.add_child(push)
+	_shelf_deck_preview(content, replay, shelf)
+	var preview: Control = content.get_node("ReplayDeckPreview")
+	preview.visible = false
+	details.toggled.connect(func(on: bool):
+		preview.visible = on
+		details.text = "덱 상세 ▴" if on else "덱 상세 ▾")
 	if GhostOpponent.playable(replay):
 		var ghost = main._styled_button("고스트 도전", UIKit.ACCENT, false)
 		ghost.name = "GhostReplayButton"
-		ghost.custom_minimum_size = Vector2(120, action_height)
+		ghost.custom_minimum_size = Vector2(110, action_height)
 		ghost.tooltip_text = Localization.text("이 리플레이의 상대 플레이어를 고스트로 두고 직접 싸워 봅니다")
 		ghost.pressed.connect(main._start_ghost_battle.bind(replay))
 		actions.add_child(ghost)
@@ -888,12 +904,16 @@ static func _replay_card(main, path: String, replay: Dictionary, file_bytes: int
 	actions.add_child(share)
 	var protect := main._styled_button("보존 해제" if BattleReplay.is_protected(replay) else "정리 제외", UIKit.TEAL, false) as Button
 	protect.name = "ProtectReplayButton"
-	protect.custom_minimum_size = Vector2(110, UIKit.TOUCH_MIN_HEIGHT)
+	protect.custom_minimum_size = Vector2(100, action_height)
 	protect.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 	protect.tooltip_text = "이 파일의 전투·클립·메모를 정리 대상에서 보존하거나 해제합니다."
 	protect.pressed.connect(func(): _confirm_replay_protection(main, path, protect))
 	actions.add_child(protect)
-	actions.add_child(_delete_button(main, path))
+	var delete := _delete_button(main, path)
+	delete.custom_minimum_size.y = action_height
+	actions.add_child(delete)
+	for button in actions.get_children():
+		if button is Button: button.add_theme_font_size_override("font_size", 14)
 	return card
 
 ## A compact, readable composition preview; online files do not identify the local side.

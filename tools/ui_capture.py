@@ -3,6 +3,7 @@
 
     python tools/ui_capture.py captures/after                         # desk + phone PNGs of ~60 screens
     python tools/ui_capture.py captures/after --compare captures/before  # also before|after sheets
+    python tools/ui_capture.py captures/after --only replays --desk      # just the screens you changed
 
 Runs tools/ui_audit_screens.gd and tools/ui_audit_dialogs.gd in a real window (not headless) at 1920x1080,
 once as a desktop and once with the touch layout forced. The audits put throwaway progress in memory and play
@@ -50,14 +51,24 @@ def user_data_dir() -> pathlib.Path:
     return base / folder
 
 
-def capture(godot: str, out: pathlib.Path) -> bool:
+def shot_names(audit: str) -> list:
+    text = (ROOT / audit.replace("res://", "")).read_text(encoding="utf-8")
+    return re.findall(r'shot\("([^"]+)"', text)
+
+
+def capture(godot: str, out: pathlib.Path, only: list, desk_only: bool) -> bool:
     ok = True
-    for variant, extra in (("desk", []), ("phone", ["--touch"])):
+    audits = [audit for audit in AUDITS if not only or any(part in name for name in shot_names(audit) for part in only)]
+    if not audits:
+        print("no screen matches --only " + ",".join(only))
+        return False
+    variants = (("desk", []),) if desk_only else (("desk", []), ("phone", ["--touch"]))
+    for variant, extra in variants:
         target = out / variant
         target.mkdir(parents=True, exist_ok=True)
-        for audit in AUDITS:
+        for audit in audits:
             run = subprocess.run([godot, "--path", str(ROOT), "--resolution", "1920x1080", "--script", audit, "--",
-                                  "--out=" + target.as_posix(), *extra], capture_output=True, text=True, encoding="utf-8", errors="replace")
+                                  "--out=" + target.as_posix(), *extra, *(["--only=" + ",".join(only)] if only else [])], capture_output=True, text=True, encoding="utf-8", errors="replace")
             log = run.stdout + run.stderr
             done = "CAPTURES_DONE" in log
             for line in log.splitlines():
@@ -95,6 +106,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("out", type=pathlib.Path, help="folder for the captures (desk/ and phone/ inside)")
     parser.add_argument("--compare", type=pathlib.Path, help="an earlier capture folder to put side by side")
+    parser.add_argument("--only", default="", help="comma-separated parts of screen names, e.g. replays,deck (see shot names in tools/ui_audit_*.gd)")
+    parser.add_argument("--desk", action="store_true", help="skip the phone (touch) pass")
     args = parser.parse_args()
     godot = find_godot()
     data = user_data_dir()
@@ -103,7 +116,7 @@ def main() -> int:
         if data.exists():
             shutil.copytree(data, snapshot)
         try:
-            ok = capture(godot, args.out.resolve())
+            ok = capture(godot, args.out.resolve(), [part for part in args.only.split(",") if part], args.desk)
         finally:
             shutil.rmtree(data, ignore_errors=True)
             if snapshot.exists():
