@@ -11,6 +11,9 @@ endif()
 # header lands outside the block and corrupts the heap (glibc aborts on Linux; other platforms may run on). A
 # template_release godot-cpp adds the header itself, which is right under both engine kinds.
 set(GODOTCPP_TARGET template_release CACHE STRING "godot-cpp target (see above)" FORCE)
+# Bind only the engine classes the battle engine uses (BattleCore extends RefCounted; godot-cpp adds the few it
+# always needs). Without it godot-cpp compiles a wrapper for every one of the ~1000 engine classes.
+set(GODOTCPP_BUILD_PROFILE ${CMAKE_SOURCE_DIR}/build_profile.json CACHE PATH "godot-cpp build profile (see above)" FORCE)
 add_subdirectory(${GODOT_CPP_DIR} godot-cpp)
 # The rules hash is a fingerprint of this source (tools/update_rules_hash.py). Game data carries the same hash
 # (scripts/BattleRulesHash.gd) and runs only on a library that reports it.

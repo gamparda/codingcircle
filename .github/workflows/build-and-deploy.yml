@@ -60,7 +60,7 @@ jobs:
           path: |
             native/godot-cpp
             native/build
-          key: native-${{ matrix.target }}-godot-cpp-4.5-${{ hashFiles('native/src/**', 'native/CMakeLists.txt', 'scripts/BattleModel.gd') }}
+          key: native-${{ matrix.target }}-godot-cpp-4.5-${{ hashFiles('native/src/**', 'native/CMakeLists.txt', 'native/build_profile.json', 'scripts/BattleModel.gd') }}
           restore-keys: native-${{ matrix.target }}-godot-cpp-4.5-
 
       - name: Build the native battle engine

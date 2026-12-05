@@ -4,7 +4,7 @@
     python tools/native_build_key.py                          # print the build key
     python tools/native_build_key.py reuse <target> <dest>    # fetch the published library if its key matches
 
-The build key covers everything that goes into the library: the engine source (native/src), its CMake file, the
+The build key covers everything that goes into the library: the engine source (native/src), its CMake file and godot-cpp build profile, the
 rules-hash script compiled into it, the godot-cpp branch (GODOT_CPP_BRANCH) and this file. The publish job writes
 it into update.json as native_build_key. A cold CI cache otherwise means compiling all of godot-cpp, several
 minutes per platform, for a library that comes out the same.
@@ -23,7 +23,7 @@ import urllib.request
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 MANIFEST_URL = "https://gamparda.github.io/codingcircle/update.json"
 INPUTS = [*sorted((ROOT / "native" / "src").glob("*")), ROOT / "native" / "CMakeLists.txt",
-          ROOT / "tools" / "update_rules_hash.py", pathlib.Path(__file__).resolve()]
+          ROOT / "native" / "build_profile.json", ROOT / "tools" / "update_rules_hash.py", pathlib.Path(__file__).resolve()]
 
 
 def build_key() -> str:
