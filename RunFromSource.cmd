@@ -3,7 +3,7 @@ setlocal EnableExtensions
 rem Runs the game straight from this source folder with Godot 4.7.2 (no export or installer needed).
 rem Godot is taken from %GODOT%, then the winget install, then PATH. Arguments are ignored on purpose.
 rem NOTE: a source run uses the same save folder as the installed game
-rem (%APPDATA%\Godotpp_userdata\Cat War- Battlefield), so its progress is shared.
+rem (%APPDATA%\Godot\app_userdata\Cat War- Battlefield), so its progress is shared.
 cd /d "%~dp0"
 
 set "GODOT_EXE="
