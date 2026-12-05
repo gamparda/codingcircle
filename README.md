@@ -48,6 +48,12 @@ Godot 4로 만든 1대1 자동 전투 + 전장 개조 게임입니다. 온라인
 
 현재 설치 파일은 코드 서명 인증서로 서명하지 않았으므로 다른 PC에서는 Windows SmartScreen 경고가 표시될 수 있습니다.
 
+Debian·Ubuntu(64비트)에서는 Release의 `Keepfall_amd64.deb`를 내려받아 설치합니다. 메뉴의 **Keepfall** 또는 터미널의 `keepfall`로 실행하며, `/opt/keepfall`에 설치됩니다. 게임 데이터 업데이트는 Windows와 같은 PC용 팩(`CatWarDesktop.pck`)을 실행할 때 받아 적용하고, 실행 파일 자체가 바뀌는 업데이트(Godot 엔진 변경 등)는 새 `.deb`를 받아 다시 설치합니다. 지우려면 `sudo apt remove keepfall`을 실행합니다.
+
+```bash
+sudo apt install ./Keepfall_amd64.deb
+```
+
 Android에서는 Release의 `CatWar.apk`를 내려받아 최초 한 번 설치합니다. 이후 일반적인 게임 코드·장면·이미지·음원 업데이트는 실행 시 `CatWarContent.pck`를 자동으로 내려받아 적용하므로 APK 설치 화면이 나타나지 않습니다. Godot 엔진, Android 권한 또는 네이티브 설정이 변경된 때만 새 APK 설치가 필요합니다. 매 릴리스 최신 콘텐츠를 포함한 APK를 같은 전용 키로 새로 빌드하며, 콘텐츠만 바뀐 경우 네이티브 버전을 유지해 기존 설치자에게 불필요한 APK 업데이트를 강제하지 않습니다.
 
 ## 강제 자동 업데이트
@@ -96,6 +102,7 @@ Android 네이티브 바이너리 버전은 콘텐츠·Windows 버전과 독립�
 각 Release에는 다음 파일이 포함됩니다.
 
 - `CatWarSetup.exe`
+- `Keepfall_amd64.deb` (Debian·Ubuntu 64비트)
 - `CatWar.apk`
 - `CatWarContent.pck`
 - `update.json`

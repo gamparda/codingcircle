@@ -1,3 +1,4 @@
 server/linux/*.sh text eol=lf
 server/linux/*.service text eol=lf
 server/linux/*.timer text eol=lf
+tools/*.sh text eol=lf

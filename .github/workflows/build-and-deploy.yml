@@ -214,6 +214,85 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # The Linux desktop client as a .deb: the same game as Windows, its game data updated by the PC pack.
+  build-linux:
+    if: github.event_name != 'pull_request'
+    needs: build-native
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: native-linux.x86_64
+          path: native/bin
+
+      - name: Cache the Linux export template
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/godot/export_templates/4.7.2.stable
+          key: godot-linux-export-template-4.7.2-stable
+
+      - name: Download Godot and the Linux export template
+        shell: bash
+        run: |
+          set -euo pipefail
+          release="${GODOT_VERSION}-${GODOT_STATUS}"
+          mkdir -p .ci
+          curl -fsSL --retry 3 -o .ci/godot.zip "https://github.com/godotengine/godot/releases/download/$release/Godot_v${release}_linux.x86_64.zip"
+          unzip -q .ci/godot.zip -d .ci
+          godot="$PWD/.ci/Godot_v${release}_linux.x86_64"
+          chmod +x "$godot"
+          echo "GODOT=$godot" >> "$GITHUB_ENV"
+          templates="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.${GODOT_STATUS}"
+          if [ ! -f "$templates/linux_release.x86_64" ]; then
+            curl -fsSL --retry 3 -o .ci/templates.tpz "https://github.com/godotengine/godot/releases/download/$release/Godot_v${release}_export_templates.tpz"
+            mkdir -p "$templates"
+            # Only what a Linux export reads; the whole archive is about a gigabyte unpacked.
+            unzip -j -o .ci/templates.tpz templates/linux_release.x86_64 templates/linux_debug.x86_64 templates/version.txt -d "$templates"
+            rm .ci/templates.tpz
+          fi
+
+      - name: Resolve release versions from release.json
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/release_meta.py check
+          python3 tools/release_meta.py github-env >> "$GITHUB_ENV"
+
+      - name: Export the Linux game and pack it as a .deb
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The same build stamp the Windows build writes: the game compares it with the published game data.
+          python3 tools/release_meta.py sync "${{ github.sha }}"
+          "$GODOT" --headless --path . --editor --quit
+          mkdir -p builds/linux dist
+          "$GODOT" --headless --path . --export-release "Linux" builds/linux/Keepfall.x86_64
+          ls -la builds/linux
+          builds/linux/Keepfall.x86_64 --headless -- --ai-smoke
+          bash tools/build_deb.sh builds/linux "$CONTENT_VERSION" dist/Keepfall_amd64.deb
+
+      - name: Install the .deb and run the installed game once
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo timeout 300s apt-get install -y -o Acquire::Retries=2 ./dist/Keepfall_amd64.deb
+          test -x /usr/bin/keepfall && test -f /usr/share/applications/keepfall.desktop
+          keepfall --headless -- --ai-smoke
+          sudo apt-get remove -y keepfall
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: linux-build
+          path: dist/Keepfall_amd64.deb
+          if-no-files-found: error
+          retention-days: 1
+
   build-android:
     if: github.event_name != 'pull_request'
     needs: build-native
@@ -456,7 +535,7 @@ jobs:
   # Only main publishes: a manual run on another branch builds and tests everything without releasing it.
   publish:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: [build-native, tests, multiplayer-preview, build-windows, build-android]
+    needs: [build-native, tests, multiplayer-preview, build-windows, build-linux, build-android]
     runs-on: ubuntu-latest
     steps:
       - name: Check out tested source
@@ -476,7 +555,7 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           New-Item -ItemType Directory -Force site | Out-Null
-          foreach ($file in @("CatWarSetup.exe", "CatWar.apk", "CatWarContent.pck", "CatWarDesktop.pck", "libbattle_native.linux.x86_64.so", "libbattle_native.windows.x86_64.dll", "libbattle_native.android.arm64.so", "libbattle_native.android.arm32.so")) {
+          foreach ($file in @("CatWarSetup.exe", "Keepfall_amd64.deb", "CatWar.apk", "CatWarContent.pck", "CatWarDesktop.pck", "libbattle_native.linux.x86_64.so", "libbattle_native.windows.x86_64.dll", "libbattle_native.android.arm64.so", "libbattle_native.android.arm32.so")) {
             Copy-Item "dist/$file" "site/$file"
           }
           $nativeSha = (Get-FileHash site/libbattle_native.linux.x86_64.so -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -492,6 +571,7 @@ jobs:
           $androidSha = (Get-FileHash site/CatWar.apk -Algorithm SHA256).Hash.ToLowerInvariant()
           $contentSha = (Get-FileHash site/CatWarContent.pck -Algorithm SHA256).Hash.ToLowerInvariant()
           $desktopSha = (Get-FileHash site/CatWarDesktop.pck -Algorithm SHA256).Hash.ToLowerInvariant()
+          $debSha = (Get-FileHash site/Keepfall_amd64.deb -Algorithm SHA256).Hash.ToLowerInvariant()
           $manifest = [ordered]@{
             version = $env:WINDOWS_VERSION
             commit = "${{ github.sha }}"
@@ -510,6 +590,9 @@ jobs:
             desktop_pack_commit = "${{ github.sha }}"
             desktop_pack_url = "https://gamparda.github.io/codingcircle/CatWarDesktop.pck"
             desktop_pack_sha256 = $desktopSha
+            linux_deb_version = $env:CONTENT_VERSION
+            linux_deb_url = "https://gamparda.github.io/codingcircle/Keepfall_amd64.deb"
+            linux_deb_sha256 = $debSha
             server_native_url = "https://gamparda.github.io/codingcircle/libbattle_native.linux.x86_64.so"
             server_native_sha256 = $nativeSha
             native_rules_hash = $rulesHash
@@ -526,7 +609,7 @@ jobs:
             published_at = (Get-Date).ToUniversalTime().ToString("o")
           } | ConvertTo-Json
           [System.IO.File]::WriteAllText((Join-Path $PWD "site/update.json"), $manifest + "`n", [System.Text.UTF8Encoding]::new($false))
-          [System.IO.File]::WriteAllText((Join-Path $PWD "site/SHA256SUMS.txt"), "$sha  CatWarSetup.exe`n$androidSha  CatWar.apk`n$contentSha  CatWarContent.pck`n$desktopSha  CatWarDesktop.pck`n$nativeSha  libbattle_native.linux.x86_64.so`n$windowsNativeSha  libbattle_native.windows.x86_64.dll`n$arm64NativeSha  libbattle_native.android.arm64.so`n$arm32NativeSha  libbattle_native.android.arm32.so`n", [System.Text.UTF8Encoding]::new($false))
+          [System.IO.File]::WriteAllText((Join-Path $PWD "site/SHA256SUMS.txt"), "$sha  CatWarSetup.exe`n$debSha  Keepfall_amd64.deb`n$androidSha  CatWar.apk`n$contentSha  CatWarContent.pck`n$desktopSha  CatWarDesktop.pck`n$nativeSha  libbattle_native.linux.x86_64.so`n$windowsNativeSha  libbattle_native.windows.x86_64.dll`n$arm64NativeSha  libbattle_native.android.arm64.so`n$arm32NativeSha  libbattle_native.android.arm32.so`n", [System.Text.UTF8Encoding]::new($false))
           New-Item -ItemType File -Force site/.nojekyll | Out-Null
 
       - name: Publish GitHub Release (new versions only)
@@ -537,7 +620,7 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $tag = "v$env:CONTENT_VERSION"
-          $assets = @("site/CatWarSetup.exe", "site/CatWar.apk", "site/CatWarContent.pck", "site/CatWarDesktop.pck", "site/update.json", "site/SHA256SUMS.txt")
+          $assets = @("site/CatWarSetup.exe", "site/Keepfall_amd64.deb", "site/CatWar.apk", "site/CatWarContent.pck", "site/CatWarDesktop.pck", "site/update.json", "site/SHA256SUMS.txt")
           gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
           if ($LASTEXITCODE -eq 0) {
             # A published tag is immutable. Re-pushes of the same version are dev builds:

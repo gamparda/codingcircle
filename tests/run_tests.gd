@@ -341,6 +341,8 @@ func _init() -> void:
 		expect_true(Bootstrap.content_updates_wanted("Windows", true, false, PackedStringArray()), "release builds on Windows update their game data")
 		expect_true(not Bootstrap.content_updates_wanted("Windows", false, false, PackedStringArray()), "editor runs on Windows do not")
 		expect_true(Bootstrap.content_updates_wanted("Windows", false, false, PackedStringArray(["--force-content-updates"])), "unless asked to")
+		expect_true(Bootstrap.content_updates_wanted("Linux", true, false, PackedStringArray()) and not Bootstrap.content_updates_wanted("Linux", false, false, PackedStringArray()), "the Linux desktop build (.deb) updates its game data like Windows")
+		expect_true(not Bootstrap.content_updates_wanted("Linux", true, true, PackedStringArray()) and not Bootstrap.content_updates_wanted("Linux", true, false, PackedStringArray(["--server"])), "the headless Linux server keeps its own updater")
 		expect_true(not Bootstrap.content_updates_wanted("Windows", true, true, PackedStringArray()) and not Bootstrap.content_updates_wanted("Windows", true, false, PackedStringArray(["--server"])), "a headless or dedicated server never swaps packs by itself")
 		var desktop_manifest := {
 			"version": "0.16.0",

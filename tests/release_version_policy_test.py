@@ -36,7 +36,7 @@ class ReleasePolicyTest(unittest.TestCase):
         matrix = re.search(r"suite: \[([^\]]+)\]", workflow).group(1)
         self.assertEqual([item.strip() for item in matrix.split(",")], default, "CI matrix must list every default suite")
         # Builds run alongside the tests, but nothing is published until every suite has passed.
-        self.assertIn("needs: [build-native, tests, multiplayer-preview, build-windows, build-android]", workflow.split("\n  publish:\n", 1)[1])
+        self.assertIn("needs: [build-native, tests, multiplayer-preview, build-windows, build-linux, build-android]", workflow.split("\n  publish:\n", 1)[1])
         # Only main releases: a manual run on another branch must never reach the update channel.
         for job in ("publish", "deploy"):
             body = workflow.split(f"\n  {job}:\n", 1)[1]

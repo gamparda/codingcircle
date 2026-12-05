@@ -58,19 +58,19 @@ func begin(launcher: Node) -> void:
 	active_version = String(launcher.active_version)
 	active_commit = String(launcher.active_commit)
 	active_pack_loaded = bool(launcher.active_pack_loaded)
-	pack_kind = "desktop" if OS.get_name() == "Windows" else "content"
+	pack_kind = "desktop" if OS.get_name() in ["Windows", "Linux"] else "content"
 	Localization.install(preferred_locale(_read_json(SAVE_PATH), OS.get_locale()))
 	_build_interface()
 	_check_for_update()
 
-## Android always updates its content pack; Windows only in release builds (or when asked), never for the headless
-## dedicated server, which is updated by the Linux updater or by the installer.
+## Android always updates its content pack; a PC (Windows, or Linux from the .deb) only in release builds (or when
+## asked), never for the headless dedicated server, which is updated by the Linux updater or by the installer.
 static func content_updates_wanted(os_name: String, is_release: bool, is_headless: bool, args: PackedStringArray) -> bool:
 	if args.has("--server") or args.has("--disable-content-updates") or is_headless:
 		return false
 	if os_name == "Android":
 		return true
-	return os_name == "Windows" and (is_release or args.has("--force-content-updates"))
+	return os_name in ["Windows", "Linux"] and (is_release or args.has("--force-content-updates"))
 
 static func preferred_locale(_saved_data: Dictionary, _system_locale: String) -> String:
 	return "ko"

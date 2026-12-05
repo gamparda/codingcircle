@@ -61,7 +61,7 @@ func _ready() -> void:
 	add_child(updater)
 	updater.begin(self)
 
-## Android always updates its content pack; Windows only in release builds (or when asked), never for the
+## Android always updates its content pack; a PC (Windows or Linux) only in release builds (or when asked), never for the
 ## headless dedicated server, which is updated by the Linux updater or by the installer.
 func _updates_wanted() -> bool:
 	var args := OS.get_cmdline_user_args()
@@ -69,7 +69,7 @@ func _updates_wanted() -> bool:
 		return false
 	if OS.get_name() == "Android":
 		return true
-	return OS.get_name() == "Windows" and (OS.has_feature("release") or args.has("--force-content-updates"))
+	return OS.get_name() in ["Windows", "Linux"] and (OS.has_feature("release") or args.has("--force-content-updates"))
 
 func _load_installed_pack() -> void:
 	var metadata := _read_json(ACTIVE_METADATA)
