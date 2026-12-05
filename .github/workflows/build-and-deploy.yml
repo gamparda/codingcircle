@@ -41,9 +41,6 @@ jobs:
           - target: android.arm64
             os: ubuntu-24.04
             abi: arm64-v8a
-          - target: android.arm32
-            os: ubuntu-24.04
-            abi: armeabi-v7a
     steps:
       - uses: actions/checkout@v5
 
@@ -487,9 +484,9 @@ jobs:
             $zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $apk))
             try {
               $names = $zip.Entries | ForEach-Object { $_.FullName }
-              foreach ($lib in @("lib/arm64-v8a/libbattle_native.android.arm64.so", "lib/armeabi-v7a/libbattle_native.android.arm32.so")) {
-                if (-not ($names -contains $lib)) { throw "$apk is missing $lib" }
-              }
+              if (-not ($names -contains "lib/arm64-v8a/libbattle_native.android.arm64.so")) { throw "$apk is missing the arm64 engine" }
+              # 64-bit only: a 32-bit (armeabi-v7a) build is no longer made.
+              if ($names | Where-Object { $_ -like "lib/armeabi-v7a/*" }) { throw "$apk still carries 32-bit libraries" }
             } finally { $zip.Dispose() }
           }
           Assert-NativeLibs dist/CatWar.apk
@@ -555,7 +552,7 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           New-Item -ItemType Directory -Force site | Out-Null
-          foreach ($file in @("CatWarSetup.exe", "Keepfall_amd64.deb", "CatWar.apk", "CatWarContent.pck", "CatWarDesktop.pck", "libbattle_native.linux.x86_64.so", "libbattle_native.windows.x86_64.dll", "libbattle_native.android.arm64.so", "libbattle_native.android.arm32.so")) {
+          foreach ($file in @("CatWarSetup.exe", "Keepfall_amd64.deb", "CatWar.apk", "CatWarContent.pck", "CatWarDesktop.pck", "libbattle_native.linux.x86_64.so", "libbattle_native.windows.x86_64.dll", "libbattle_native.android.arm64.so")) {
             Copy-Item "dist/$file" "site/$file"
           }
           $nativeSha = (Get-FileHash site/libbattle_native.linux.x86_64.so -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -566,7 +563,6 @@ jobs:
           $nativeBuildKey = (python3 tools/native_build_key.py).Trim()
           $windowsNativeSha = (Get-FileHash site/libbattle_native.windows.x86_64.dll -Algorithm SHA256).Hash.ToLowerInvariant()
           $arm64NativeSha = (Get-FileHash site/libbattle_native.android.arm64.so -Algorithm SHA256).Hash.ToLowerInvariant()
-          $arm32NativeSha = (Get-FileHash site/libbattle_native.android.arm32.so -Algorithm SHA256).Hash.ToLowerInvariant()
           $sha = (Get-FileHash site/CatWarSetup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           $androidSha = (Get-FileHash site/CatWar.apk -Algorithm SHA256).Hash.ToLowerInvariant()
           $contentSha = (Get-FileHash site/CatWarContent.pck -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -601,15 +597,13 @@ jobs:
             native_windows_x86_64_sha256 = $windowsNativeSha
             native_android_arm64_url = "https://gamparda.github.io/codingcircle/libbattle_native.android.arm64.so"
             native_android_arm64_sha256 = $arm64NativeSha
-            native_android_arm32_url = "https://gamparda.github.io/codingcircle/libbattle_native.android.arm32.so"
-            native_android_arm32_sha256 = $arm32NativeSha
             native_linux_x86_64_url = "https://gamparda.github.io/codingcircle/libbattle_native.linux.x86_64.so"
             native_linux_x86_64_sha256 = $nativeSha
             mandatory = $true
             published_at = (Get-Date).ToUniversalTime().ToString("o")
           } | ConvertTo-Json
           [System.IO.File]::WriteAllText((Join-Path $PWD "site/update.json"), $manifest + "`n", [System.Text.UTF8Encoding]::new($false))
-          [System.IO.File]::WriteAllText((Join-Path $PWD "site/SHA256SUMS.txt"), "$sha  CatWarSetup.exe`n$debSha  Keepfall_amd64.deb`n$androidSha  CatWar.apk`n$contentSha  CatWarContent.pck`n$desktopSha  CatWarDesktop.pck`n$nativeSha  libbattle_native.linux.x86_64.so`n$windowsNativeSha  libbattle_native.windows.x86_64.dll`n$arm64NativeSha  libbattle_native.android.arm64.so`n$arm32NativeSha  libbattle_native.android.arm32.so`n", [System.Text.UTF8Encoding]::new($false))
+          [System.IO.File]::WriteAllText((Join-Path $PWD "site/SHA256SUMS.txt"), "$sha  CatWarSetup.exe`n$debSha  Keepfall_amd64.deb`n$androidSha  CatWar.apk`n$contentSha  CatWarContent.pck`n$desktopSha  CatWarDesktop.pck`n$nativeSha  libbattle_native.linux.x86_64.so`n$windowsNativeSha  libbattle_native.windows.x86_64.dll`n$arm64NativeSha  libbattle_native.android.arm64.so`n", [System.Text.UTF8Encoding]::new($false))
           New-Item -ItemType File -Force site/.nojekyll | Out-Null
 
       - name: Publish GitHub Release (new versions only)

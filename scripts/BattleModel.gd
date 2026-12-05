@@ -149,6 +149,8 @@ static var _native_ok := false
 ## This platform's library target ("android.arm64", "windows.x86_64", ...), or "" where there is none.
 static func native_target() -> String:
 	match OS.get_name():
+		# New APKs are 64-bit only; android.arm32 stays for 32-bit apps already installed, which keep the engine
+		# they shipped with (battle_native.gdextension still lists it) until the battle rules change.
 		"Android": return "android.arm64" if OS.has_feature("arm64") else "android.arm32"
 		"Windows": return "windows.x86_64"
 		"Linux": return "linux.x86_64"
