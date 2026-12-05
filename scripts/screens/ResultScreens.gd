@@ -289,7 +289,7 @@ static func _show_result(main, winner: int) -> void:
 		toast.place_center(290.0, notes_y + 32.0)
 		UIKit.UISounds.play("victory", -12.0)
 	var rematch_text := Localization.text("계속") if main.local_ai_mode and not main.expedition_run.is_empty() else Localization.text("다시 도전") if main.local_ai_mode else ("대기실로" if not main.network.client_session.is_empty() else Localization.text("재경기 준비"))
-	var rematch = main._styled_button(rematch_text, Color("#d0803a"), true)
+	var rematch = main._styled_button(rematch_text, Color("#d0803a"), not advances) # after a win "다음 단계" is the main action
 	# A lost (or drawn) campaign battle offers trying again with another deck slot in the middle slot.
 	var deck_retry: bool = main.local_ai_mode and main.campaign_mode and winner != main.own_side
 	var three := bool(advances) or deck_retry
@@ -317,7 +317,8 @@ static func _show_result(main, winner: int) -> void:
 	)
 	inner.add_child(rematch)
 	if advances:
-		var next_stage = main._styled_button(Localization.text("다음 단계"), Color("#3d8f83"), true)
+		var next_stage = main._styled_button(Localization.text("다음 단계"), Color("#d0803a"), true)
+		next_stage.name = "NextStageButton"
 		next_stage.position = Vector2(207, 306 + extra)
 		next_stage.size = Vector2(165, 58)
 		next_stage.pressed.connect(func():
@@ -565,14 +566,16 @@ static func _show_battle_report(main) -> void:
 	scroll.add_child(body)
 	_add_battle_graph(main, body)
 	ReportContent.populate_with_state(body, main.current_snapshot.battle_report, [main._report_side_name(0), main._report_side_name(1)], main.battle_report_state)
-	var close := MultiplayerUI.button(main,content,"닫기","CloseBattleReportButton",main._dismiss_battle_report)
-	close.custom_minimum_size.y = UIKit.TOUCH_MIN_HEIGHT if UIKit.is_touch() else 44
+	var footer := MultiplayerUI.footer(content)
+	MultiplayerUI.footer_spacer(footer)
+	var close := MultiplayerUI.button(main,footer,"닫기","CloseBattleReportButton",main._dismiss_battle_report)
+	close.custom_minimum_size = Vector2(200, UIKit.TOUCH_MIN_HEIGHT if UIKit.is_touch() else 44)
 	var browser := BattleReportBrowser.new()
 	main.report_overlay.add_child(browser)
 	browser.setup(main, scroll, close, main.battle_report_state, return_focus)
 
 static func _add_battle_graph(main, parent: VBoxContainer) -> void:
-	var heading := MultiplayerUI.label("전세 흐름 · 기지와 생존 병력의 체력 기준", 16, MultiplayerUI.GOLD)
+	var heading := MultiplayerUI.label("전세 흐름 · 기지와 생존 병력의 체력 기준", UIKit.FONT_HEADING, MultiplayerUI.GOLD)
 	parent.add_child(heading)
 	var legend := HBoxContainer.new()
 	legend.add_theme_constant_override("separation", 24)
@@ -583,7 +586,7 @@ static func _add_battle_graph(main, parent: VBoxContainer) -> void:
 	var ticks := maxi(1, roundi(elapsed * BattleReplay.DEFAULT_HZ))
 	var graph := preload("res://scripts/ui/MomentumGraph.gd").new()
 	graph.name = "BattleReportMomentumGraph"
-	graph.custom_minimum_size = Vector2(0, 88)
+	graph.custom_minimum_size = Vector2(0, 72)
 	graph.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	parent.add_child(graph)
 	# Result presentation stops sampling; the next match replaces the array.

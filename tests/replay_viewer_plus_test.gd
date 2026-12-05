@@ -180,13 +180,17 @@ func run() -> void:
 	viewer.threaded_seek = not OS.has_feature("nothreads")
 
 	# The bottom row still fits.
-	var row = viewer.find_child("ReplayNoteInput", true, false).get_parent()
-	var previous_right := -1.0
 	var fits := true
-	for child in row.get_children():
-		var rect: Rect2 = child.get_rect()
-		fits = fits and rect.position.x >= previous_right - 0.5 and rect.end.x <= row.size.x + 0.5
-		previous_right = rect.end.x
+	var rows: Array = [viewer.find_child("ReplayControlRow", true, false)]
+	for group_name in ["ReplayPlaybackGroup", "ReplayNoteGroup", "ReplayShareGroup"]:
+		rows.append(viewer.find_child(group_name, true, false).get_child(0))
+	for row in rows:
+		var previous_right := -1.0
+		for child in row.get_children():
+			var rect: Rect2 = child.get_rect()
+			fits = fits and rect.position.x >= previous_right - 0.5 and rect.end.x <= row.size.x + 0.5
+			previous_right = rect.end.x
+	fits = fits and rows[0].position.x + rows[0].size.x <= 1240.5
 	check(fits, "the control row has no overlaps and no overflow")
 	var loop_row = viewer.find_child("ReplayLoopRow", true, false)
 	check(loop_row.position.x >= viewer.graph.position.x + viewer.graph.size.x and loop_row.position.x + loop_row.size.x <= 1280.0, "the loop buttons sit beside the timeline")

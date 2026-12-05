@@ -178,24 +178,54 @@ static func _on_room_list(main, data: Dictionary) -> void:
 	main._set_lobby_enabled(main.network.client_connection_state == "lobby")
 	if main.network.client_connection_state == "lobby": main.status_label.text = "참가할 방을 선택하세요."
 
+## The host's room before an opponent joins: the room code large enough to read out, both seats, and the actions.
 static func _build_waiting_room(main, code: String) -> void:
 	main._clear_screen()
 	main.multiplayer_screen = "waiting"
 	main.root_background = main._make_background()
-	var panel := PanelContainer.new()
-	panel.name = "WaitingRoomPanel"
-	panel.position = Vector2(330,180)
-	panel.size = Vector2(620,360)
-	panel.add_theme_stylebox_override("panel",main._panel_style(Color("#131c29"),Color("#52658a"),24))
-	main.root_background.add_child(panel)
-	var column := VBoxContainer.new(); column.add_theme_constant_override("separation",18); panel.add_child(column)
-	var title := Label.new(); title.text = main.network.client_room_name; title.add_theme_font_size_override("font_size",28); column.add_child(title)
-	var detail := Label.new(); detail.name = "WaitingRoomCode"; detail.text = "1 / 2  ·  방 코드 %s" % code; column.add_child(detail)
-	main.status_label = Label.new(); main.status_label.text = "상대가 참가하기를 기다리는 중..."; column.add_child(main.status_label)
-	var leave = main._styled_button("방 나가기",Color("#3d8f83"))
+	var column: VBoxContainer = MultiplayerUI.panel(main, main.root_background, "WaitingRoomPanel", Rect2(300, 130, 680, 460), 32)
+	column.add_theme_constant_override("separation", UIKit.SPACE_L)
+	var title := MultiplayerUI.label(String(main.network.client_room_name) if not String(main.network.client_room_name).is_empty() else Localization.text("대기실"), UIKit.FONT_TITLE, UIKit.GOLD)
+	column.add_child(title)
+	var code_card: VBoxContainer = MultiplayerUI.section(column, Localization.text("방 코드 · 상대에게 알려 주세요"), "WaitingRoomCodeCard")
+	var detail := MultiplayerUI.label(code, 44, UIKit.TEXT)
+	detail.name = "WaitingRoomCode"
+	detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	code_card.add_child(detail)
+	var seats := HBoxContainer.new()
+	seats.name = "WaitingRoomSeats"
+	seats.add_theme_constant_override("separation", UIKit.SPACE_M)
+	column.add_child(seats)
+	for seat in 2:
+		var card := PanelContainer.new()
+		card.name = "WaitingSeat%d" % seat
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.custom_minimum_size.y = 72
+		var tone: Color = UIKit.TEAM_BLUE if seat == 0 else UIKit.LINE
+		card.add_theme_stylebox_override("panel", UIKit.with_margins(UIKit.panel_box(tone, 10, 0.0), UIKit.SPACE_L, UIKit.SPACE_M))
+		seats.add_child(card)
+		var text := VBoxContainer.new()
+		text.alignment = BoxContainer.ALIGNMENT_CENTER
+		card.add_child(text)
+		text.add_child(MultiplayerUI.label(String(main.network.client_nickname) if seat == 0 else Localization.text("빈 자리"), UIKit.FONT_HEADING, UIKit.TEXT if seat == 0 else UIKit.TEXT_DIM))
+		text.add_child(MultiplayerUI.label(Localization.text("방장 · 1 / 2") if seat == 0 else Localization.text("상대를 기다리는 중"), UIKit.FONT_CAPTION, UIKit.TEXT_MUTED))
+	main.status_label = MultiplayerUI.label(Localization.text("상대가 참가하기를 기다리는 중..."), UIKit.FONT_BODY, UIKit.TEXT_MUTED)
+	main.status_label.name = "WaitingRoomStatus"
+	main.status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(main.status_label)
+	var footer: HBoxContainer = MultiplayerUI.footer(column)
+	var leave = main._styled_button(Localization.text("방 나가기"), UIKit.EDGE)
 	leave.name = "LeaveRoomButton"
+	leave.custom_minimum_size = Vector2(180, 48)
 	leave.pressed.connect(func(): leave.disabled = true; main.network.leave_lobby_room())
-	column.add_child(leave)
+	footer.add_child(leave)
+	MultiplayerUI.footer_spacer(footer)
+	var copy = main._styled_button(Localization.text("코드 복사"), UIKit.ACCENT, true)
+	copy.name = "CopyRoomCodeButton"
+	copy.custom_minimum_size = Vector2(240, 48)
+	copy.pressed.connect(func(): DisplayServer.clipboard_set(code); copy.text = Localization.text("복사됨 ✓"))
+	footer.add_child(copy)
+	MultiplayerUI.fit(column)
 
 static func _save_nickname(main, value: String) -> void:
 	value = value.strip_edges()

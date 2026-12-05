@@ -11,23 +11,30 @@ static func populate(parent: VBoxContainer, reports: Array, names: Array) -> voi
 static func populate_with_state(parent: VBoxContainer, reports: Array, names: Array, state: Dictionary) -> void:
 	if not Report.valid(reports) or names.size() != 2:
 		return
-	var columns := HBoxContainer.new(); columns.add_theme_constant_override("separation",28); parent.add_child(columns)
+	# One stat card per side: four large numbers with captions instead of a two-line sentence.
+	var columns := HBoxContainer.new(); columns.name = "BattleReportSideCards"; columns.add_theme_constant_override("separation",UIKit.SPACE_L); parent.add_child(columns)
 	for side in 2:
-		var column := VBoxContainer.new(); column.size_flags_horizontal = Control.SIZE_EXPAND_FILL; column.add_theme_constant_override("separation",14); columns.add_child(column)
+		var tone: Color = UIKit.TEAM_BLUE if side == 0 else UIKit.TEAM_RED
+		var card := PanelContainer.new(); card.name = "BattleReportSide%d" % side; card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.add_theme_stylebox_override("panel", UIKit.with_margins(UIKit.panel_box(tone, 10, 0.0), UIKit.SPACE_L, UIKit.SPACE_M))
+		columns.add_child(card)
+		var column := VBoxContainer.new(); column.add_theme_constant_override("separation",UIKit.SPACE_S); card.add_child(column)
 		var data: Dictionary = reports[side]
-		var heading := MultiplayerUI.label(("파랑 · " if side == 0 else "빨강 · ") + String(names[side]),22,UIKit.TEAM_BLUE if side == 0 else UIKit.TEAM_RED)
+		var heading := MultiplayerUI.label(("파랑 · " if side == 0 else "빨강 · ") + String(names[side]),UIKit.FONT_HEADING,tone.lightened(0.2))
 		heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		column.add_child(heading)
-		column.add_child(MultiplayerUI.label("사용 자원 %d · 건설 %d
-처치 %d · 실제 피해 %d" % [roundi(float(data.resources_spent)),int(data.structures_built),int(data.kills),roundi(float(data.damage))],16,MultiplayerUI.GOLD))
+		var stats := GridContainer.new(); stats.columns = 4; stats.add_theme_constant_override("h_separation",UIKit.SPACE_L); column.add_child(stats)
+		for entry in [["사용 자원", roundi(float(data.resources_spent))], ["건설", int(data.structures_built)], ["처치", int(data.kills)], ["실제 피해", roundi(float(data.damage))]]:
+			var cell := VBoxContainer.new(); cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL; cell.add_theme_constant_override("separation",0); stats.add_child(cell)
+			cell.add_child(MultiplayerUI.label(str(entry[1]),UIKit.FONT_TITLE,UIKit.TEXT))
+			cell.add_child(MultiplayerUI.label(String(entry[0]),UIKit.FONT_CAPTION,UIKit.TEXT_MUTED))
 	_add_unit_comparison(parent, reports, state)
 	var report_note := MultiplayerUI.label("피해는 병력·구조물·기지에서 실제로 감소시킨 체력이고, 처치는 병력을 쓰러뜨린 횟수입니다. 해골의 처치·피해는 네크로맨서에 합산합니다. 치유·방어·자원 생산 효과는 이 공격 집계에 포함되지 않습니다.",12,MultiplayerUI.MUTED)
 	report_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	parent.add_child(report_note)
 
 static func _add_unit_comparison(parent: VBoxContainer, data: Array, state: Dictionary) -> void:
-	parent.add_child(HSeparator.new())
-	parent.add_child(MultiplayerUI.label("병력별 기여도", 18, MultiplayerUI.GOLD))
+	parent.add_child(MultiplayerUI.label("병력별 기여도", UIKit.FONT_HEADING, MultiplayerUI.GOLD))
 	var controls := HBoxContainer.new()
 	controls.name = "BattleReportMetricControls"
 	controls.add_theme_constant_override("separation", 12)
@@ -49,7 +56,8 @@ static func _add_unit_comparison(parent: VBoxContainer, data: Array, state: Dict
 		var button := Button.new()
 		button.name = "BattleReportMetric_" + metric
 		button.text = String(entry[1])
-		UIKit.style_button(button, Color("#7a6248"), false, 16)
+		UIKit.style_button(button, Color("#7a6248"), false, 15)
+		UIKit.restyle_tab(button)
 		button.pressed.connect(func():
 			state.metric = metric
 			_render_unit_comparison(rows, hint, reports, metric))

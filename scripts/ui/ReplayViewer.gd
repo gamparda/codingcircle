@@ -459,7 +459,7 @@ func _build_top_bar() -> void:
 	headline.position = Vector2(0, 41)
 	headline.size = Vector2(220, 18)
 	headline.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	headline.text = "REPLAY"
+	headline.text = "리플레이"
 	headline.add_theme_font_size_override("font_size", 11)
 	headline.add_theme_color_override("font_color", UIKit.GOLD)
 	timer_inner.add_child(headline)
@@ -509,11 +509,24 @@ func _build_bottom_bar() -> void:
 	progress.step = 1
 	progress.value_changed.connect(_on_scrub)
 	bar.add_child(progress)
-	var row := HBoxContainer.new()
-	row.position = Vector2(40, 82)
-	row.size = Vector2(1200, 52)
-	row.add_theme_constant_override("separation", 10)
-	bar.add_child(row)
+	# Thirteen controls in three groups (playback · notes · share) and the exit apart on the right.
+	var controls := HBoxContainer.new()
+	controls.name = "ReplayControlRow"
+	controls.position = Vector2(40, 80)
+	controls.size = Vector2(1200, 56)
+	controls.add_theme_constant_override("separation", UIKit.SPACE_M)
+	bar.add_child(controls)
+	var group := func(group_name: String, expand: bool) -> HBoxContainer:
+		var plate := PanelContainer.new()
+		plate.name = group_name
+		plate.add_theme_stylebox_override("panel", UIKit.with_margins(UIKit.hud_box(UIKit.EDGE, 10), 2, 2))
+		if expand: plate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		controls.add_child(plate)
+		var inner := HBoxContainer.new()
+		inner.add_theme_constant_override("separation", UIKit.SPACE_XS)
+		plate.add_child(inner)
+		return inner
+	var row: HBoxContainer = group.call("ReplayPlaybackGroup", false)
 	var previous := _control_button(row, "ReplayPreviousMoment", "◀ 이전 순간", UIKit.ACCENT, false)
 	previous.custom_minimum_size.x = 110
 	previous.pressed.connect(func(): jump_previous_moment(true))
@@ -531,6 +544,7 @@ func _build_bottom_bar() -> void:
 	speed_button = _control_button(row, "ReplaySpeed", "1배속", UIKit.GOLD_DEEP, false)
 	speed_button.custom_minimum_size.x = 80
 	speed_button.pressed.connect(cycle_speed)
+	row = group.call("ReplayNoteGroup", true)
 	note_input = LineEdit.new()
 	note_input.name = "ReplayNoteInput"
 	note_input.placeholder_text = "이 장면에 메모..."
@@ -548,6 +562,7 @@ func _build_bottom_bar() -> void:
 	note_delete.custom_minimum_size.x = 64
 	note_delete.tooltip_text = "재생 위치에서 가장 가까운 메모를 지웁니다"
 	note_delete.pressed.connect(delete_note)
+	row = group.call("ReplayShareGroup", false)
 	clip_button = _control_button(row, "ReplayClipButton", "클립 복사", UIKit.GOLD_DEEP, false)
 	clip_button.custom_minimum_size.x = 96
 	clip_button.tooltip_text = "지금 장면 전후 10초를 공유용 텍스트로 복사합니다"
@@ -563,7 +578,7 @@ func _build_bottom_bar() -> void:
 				analysis_pending = false
 				analysis_job = null
 				branch_requested.emit(player.ticks))
-	var close := _control_button(row, "ReplayClose", "나가기", UIKit.DANGER, false)
+	var close := _control_button(controls, "ReplayClose", "나가기", UIKit.EDGE, false)
 	close.custom_minimum_size.x = 90
 	close.pressed.connect(_request_close)
 
@@ -571,8 +586,8 @@ func _control_button(parent: Control, node_name: String, text: String, color: Co
 	var button := Button.new()
 	button.name = node_name
 	button.text = text
-	button.custom_minimum_size = Vector2(140, 52)
-	UIKit.style_button(button, color, primary, 16)
+	button.custom_minimum_size = Vector2(140, 48)
+	UIKit.style_button(button, color, primary, 15)
 	parent.add_child(button)
 	return button
 
