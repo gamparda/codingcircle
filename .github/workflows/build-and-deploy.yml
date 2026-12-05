@@ -18,6 +18,8 @@ concurrency:
 env:
   GODOT_VERSION: 4.7.2
   GODOT_STATUS: stable
+  # The godot-cpp the native engine compiles against; part of its build key (tools/native_build_key.py).
+  GODOT_CPP_BRANCH: godot-4.5-stable
 
 jobs:
   # The native battle engine (native/, a GDExtension): one library per platform, used by the tests, the exports and
@@ -45,7 +47,17 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # The engine rarely changes between releases, and a cold cache (GitHub drops caches unused for a week)
+      # means compiling all of godot-cpp. When the published engine was built from the same inputs, take it.
+      - name: Reuse the published engine if nothing that builds it changed
+        id: reuse
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then py=python; else py=python3; fi
+          $py tools/native_build_key.py reuse ${{ matrix.target }} native/bin
+
       - name: Cache godot-cpp and the build tree
+        if: steps.reuse.outputs.reused != 'true'
         uses: actions/cache@v4
         with:
           path: |
@@ -55,12 +67,13 @@ jobs:
           restore-keys: native-${{ matrix.target }}-godot-cpp-4.5-
 
       - name: Build the native battle engine
+        if: steps.reuse.outputs.reused != 'true'
         shell: bash
         run: |
           set -euo pipefail
           if [ ! -d native/godot-cpp/.git ]; then
             rm -rf native/godot-cpp
-            git clone --depth 1 --branch godot-4.5-stable https://github.com/godotengine/godot-cpp native/godot-cpp
+            git clone --depth 1 --branch "$GODOT_CPP_BRANCH" https://github.com/godotengine/godot-cpp native/godot-cpp
           fi
           args=(-S native -B native/build -DCMAKE_BUILD_TYPE=Release -DGODOT_CPP_DIR="$PWD/native/godot-cpp" -DBATTLE_TARGET_SUFFIX=${{ matrix.target }})
           case "${{ matrix.target }}" in
@@ -470,6 +483,8 @@ jobs:
           # The battle rules live only in the engine: game data names the engine it needs (rules hash), and every
           # platform downloads it from here when its app carries an older one (scripts/NativeFetch.gd).
           $rulesHash = (python3 tools/update_rules_hash.py --print).Trim()
+          # Lets the next release take these libraries instead of compiling the same ones again.
+          $nativeBuildKey = (python3 tools/native_build_key.py).Trim()
           $windowsNativeSha = (Get-FileHash site/libbattle_native.windows.x86_64.dll -Algorithm SHA256).Hash.ToLowerInvariant()
           $arm64NativeSha = (Get-FileHash site/libbattle_native.android.arm64.so -Algorithm SHA256).Hash.ToLowerInvariant()
           $arm32NativeSha = (Get-FileHash site/libbattle_native.android.arm32.so -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -498,6 +513,7 @@ jobs:
             server_native_url = "https://gamparda.github.io/codingcircle/libbattle_native.linux.x86_64.so"
             server_native_sha256 = $nativeSha
             native_rules_hash = $rulesHash
+            native_build_key = $nativeBuildKey
             native_windows_x86_64_url = "https://gamparda.github.io/codingcircle/libbattle_native.windows.x86_64.dll"
             native_windows_x86_64_sha256 = $windowsNativeSha
             native_android_arm64_url = "https://gamparda.github.io/codingcircle/libbattle_native.android.arm64.so"
