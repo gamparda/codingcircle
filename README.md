@@ -344,6 +344,8 @@ powershell -ExecutionPolicy Bypass -File .\tools\build_release.ps1
 .\builds\CatWar.exe
 ```
 
+빌드 없이 소스 폴더에서 바로 실행하려면 저장소 맨 위의 `RunFromSource.cmd`를 더블클릭합니다. Godot 4.7.2를 `GODOT` 환경 변수, winget 설치 위치, PATH 순서로 찾고, 처음 한 번은 이미지·소리를 가져오느라 1분쯤 걸립니다. 소스 실행은 개발 빌드라 자동 업데이트를 하지 않습니다. **설치한 게임과 같은 저장 폴더(`%APPDATA%\Godot\app_userdata\Cat War- Battlefield`)를 쓰므로 진행도가 공유됩니다.**
+
 온라인 대전은 주소 입력 없이 공식 서버 `ruellyya.kr:7777`에 연결됩니다. 일반 클라이언트에서는 다른 서버 주소로 변경할 수 없습니다.
 
 ### 전용 서버
