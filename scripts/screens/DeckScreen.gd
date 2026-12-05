@@ -14,7 +14,10 @@ static func _build_deck_screen(main, preset_index: int = -1) -> void:
 	var index := int(main.save_data.last_deck) if preset_index < 0 else clampi(preset_index, 0, SaveData.DECK_PRESETS - 1)
 	# The guidance sits beside the title rather than under it: the cards need the height.
 	var frame = MenuScreens._show_scene(main, DECK_SCREEN, "덱 편성", "")
-	frame.actions.add_child(UIKit.pill(Localization.text("유닛 %d종 · 전술(구조물·주문) %d종 선택") % [BattleModel.DECK_SIZE, BattleModel.DECK_SIZE], UIKit.GOLD, 14))
+	# A live count instead of fixed guidance: how many of each the current picks are, and when the deck is ready.
+	var counter := UIKit.pill("", UIKit.GOLD, 14)
+	counter.name = "DeckPickCounter"
+	frame.actions.add_child(counter)
 	var column: VBoxContainer = frame.column
 	column.get_node("HeaderRule").visible = false
 	column.add_theme_constant_override("separation", 8)
@@ -84,6 +87,14 @@ static func _build_deck_screen(main, preset_index: int = -1) -> void:
 		_add_long_press_info(main, card, String(structure_names[kind]), "%s\n%s" % [card_text, BattleModel.tactic_role(kind)])
 		structure_buttons[kind] = card
 		structure_grid.add_child(card)
+	var refresh_counter := func():
+		var units := unit_buttons.values().filter(func(card): return card.button_pressed).size()
+		var tactics := structure_buttons.values().filter(func(card): return card.button_pressed).size()
+		counter.text = Localization.text("유닛 %d/%d · 전술 %d/%d%s") % [units, BattleModel.DECK_SIZE, tactics, BattleModel.DECK_SIZE, "  ✓" if units == BattleModel.DECK_SIZE and tactics == BattleModel.DECK_SIZE else ""]
+	for card in unit_buttons.values() + structure_buttons.values():
+		card.toggled.connect(func(_pressed): refresh_counter.call())
+	refresh_counter.call()
+	_add_role_filter(frame.actions, unit_buttons)
 	ServerLink.run(main, func(): main.network.send_stats_request([]), Callable(), false)
 	var refresh_chips := func(_data):
 		for chip in choices.find_children("CommunityChip", "Label", true, false):
@@ -123,7 +134,7 @@ static func _build_deck_screen(main, preset_index: int = -1) -> void:
 			return
 		main.save_data = draft
 		main._profile_saved()
-		main._build_connect_screen(Localization.text("덱을 저장했습니다."))
+		_leave(main, Localization.text("덱을 저장했습니다."))
 	)
 	var simulate := Button.new()
 	simulate.name = "DeckSimulateButton"
@@ -154,8 +165,53 @@ static func _build_deck_screen(main, preset_index: int = -1) -> void:
 	var back: Button = column.get_node("Actions/DeckCancelButton")
 	UIKit.style_button(back, Color("#697386"), false, 16)
 	back.text = Localization.text("취소")
-	back.pressed.connect(main._build_connect_screen)
+	back.pressed.connect(func(): _leave(main))
 	frame.adopt_back(back)
+
+## Back to the screen that opened the deck editor (a pre-battle screen's "편집"), or to the main menu.
+static func _leave(main, message: String = "") -> void:
+	var target: Callable = main.deck_screen_return
+	main.deck_screen_return = Callable()
+	if target.is_valid():
+		target.call() # the reopened screen shows the saved deck in its slot chips
+	elif message.is_empty():
+		main._build_connect_screen()
+	else:
+		main._build_connect_screen(message)
+
+## Role chips in the header (전체 · 근접 · 원거리 · 지원·소환): the chosen role's unit cards stay bright and the rest
+## dim, so the grid keeps its layout and every card can still be picked.
+const ROLE_FILTERS := [["all", "전체"], ["front", "근접"], ["ranged", "원거리"], ["support", "지원·소환"]]
+
+static func _add_role_filter(parent: Control, unit_buttons: Dictionary) -> void:
+	var Roles: Dictionary = preload("res://scripts/ui/ArmyComposition.gd").ROLES
+	var row := HBoxContainer.new()
+	row.name = "DeckRoleFilter"
+	row.add_theme_constant_override("separation", 4)
+	parent.add_child(row)
+	parent.move_child(row, 0)
+	var chips: Array = []
+	var apply := func(role: String):
+		var kinds: Array = []
+		if role == "support":
+			kinds = Roles.support.kinds + Roles.summoner.kinds
+		elif role != "all":
+			kinds = Roles[role].kinds
+		for kind in unit_buttons:
+			unit_buttons[kind].modulate = Color.WHITE if role == "all" or kinds.has(kind) else Color(1, 1, 1, 0.32)
+		for chip in chips:
+			UIKit.restyle(chip, UIKit.TEAL, String(chip.get_meta("role")) == role)
+	for entry in ROLE_FILTERS:
+		var chip := Button.new()
+		chip.name = "DeckRole_" + String(entry[0])
+		chip.set_meta("role", String(entry[0]))
+		chip.text = Localization.text(String(entry[1]))
+		chip.custom_minimum_size = Vector2(0, 36)
+		UIKit.style_button(chip, UIKit.TEAL, false, 13)
+		chip.pressed.connect(func(): apply.call(String(entry[0])))
+		chips.append(chip)
+		row.add_child(chip)
+	apply.call("all")
 
 ## Small caption in the card corner: how often online players pick this kind and how often they win with it.
 static func _add_community_chip(card: Button, group: String, kind: String) -> void:

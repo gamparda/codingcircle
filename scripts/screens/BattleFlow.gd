@@ -9,6 +9,7 @@ const DailyChallenge = preload("res://scripts/DailyChallenge.gd")
 const DraftMatch = preload("res://scripts/DraftMatch.gd")
 const BattleBindings = preload("res://scripts/BattleBindings.gd")
 const CombatSounds = preload("res://scripts/CombatSounds.gd")
+const MultiplayerUI = preload("res://scripts/MultiplayerUI.gd")
 
 static func _reset_result(main) -> void:
 	main._dismiss_stats_panel()
@@ -160,6 +161,37 @@ static func _start_draft_battle(main, my_units: Array, enemy_units: Array, stage
 	main.local_step_accumulator = 0.0
 	main.local_recorder = BattleReplay.Recorder.new(main.local_model, BattleReplay.DEFAULT_HZ, {"side": 1, "stage": int(setup.stage)}, {"mode": "draft", "stage": int(setup.stage)})
 	main._on_snapshot(main.local_model.snapshot())
+
+## Battles the pause menu can start over: campaign, daily/weekly challenge, ghost and what-if battles.
+## (Practice has its own reset; endless, expedition and draft runs carry state between battles.)
+static func can_restart_recorded(main) -> bool:
+	return main.local_ai_mode and main.endless_run.is_empty() and main.expedition_run.is_empty() and main.draft_context.is_empty() \
+		and (main.campaign_mode or not main.daily_challenge.is_empty() or not main.ghost_context.is_empty())
+
+## Start the same battle over from the pause menu. The abandoned battle is discarded: no result, record,
+## replay or statistics (daily and weekly challenges allow unlimited attempts, so nothing is lost or gained).
+static func restart_recorded(main) -> void:
+	if not can_restart_recorded(main) or main.result_shown:
+		return
+	main.local_recorder = null
+	if not main.ghost_context.is_empty():
+		_restart_context(main)
+	elif not main.daily_challenge.is_empty():
+		_start_daily_challenge(main, String(main.daily_challenge.get("period", "daily")))
+	else:
+		_start_local_ai_battle(main, main.current_ai_stage, true)
+
+static func confirm_restart_recorded(main) -> void:
+	if not can_restart_recorded(main) or main.result_shown:
+		return
+	var column = main._action_panel(Localization.text("처음부터 다시 할까요?"), Rect2(400, 230, 480, 270))
+	var note := MultiplayerUI.label(Localization.text("지금 전투는 기록되지 않고 같은 덱으로 바로 다시 시작합니다."), 16, MultiplayerUI.MUTED)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(note)
+	MultiplayerUI.button(main, column, Localization.text("처음부터 다시"), "ConfirmRestartBattle", func():
+		main._dismiss_action_overlay()
+		restart_recorded(main))
+	MultiplayerUI.button(main, column, Localization.text("계속하기"), "CancelRestartBattle", main._dismiss_action_overlay)
 
 static func _restart_context(main) -> void:
 	var context: Dictionary = main.ghost_context

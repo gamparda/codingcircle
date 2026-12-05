@@ -21,6 +21,9 @@ var cycle_targets: Array = []
 var canceled := false
 var spectator := false
 var suppress_emulated_mouse := false
+## The card's touch buttons (◀ previous, ▶ next, ✕ close) pressed by the current tap, "" for a battlefield tap.
+var pressed_button := ""
+const CARD_BUTTON_SIZE := Vector2(40.0, 32.0)
 
 func cancel(view) -> void:
 	selected_id = -1
@@ -32,6 +35,7 @@ func cancel(view) -> void:
 
 func reset(view) -> void:
 	cancel(view)
+	pressed_button = ""
 	touch_index = -1
 	mouse_down = false
 	pressed_id = -1
@@ -158,7 +162,53 @@ func cycle_selection(view, direction: int) -> void:
 func navigation_hint() -> String:
 	var index := target_index(cycle_targets, selected_collection, selected_id)
 	if index < 0 or cycle_targets.size() < 2: return ""
-	return "겹침 %d/%d · 재선택/Tab: 다음" % [index + 1, cycle_targets.size()]
+	return "겹침 %d/%d · ◀ ▶ · 재선택/Tab: 다음" % [index + 1, cycle_targets.size()]
+
+## Where the selected item's status card is drawn (the same rule as both cards' draw code).
+func card_rect(view) -> Rect2:
+	var item := selected(view)
+	if item.is_empty(): return Rect2()
+	var units := selected_collection == "units"
+	var body: Rect2 = UnitInspection.body_rect(view, item) if units else body_rect(view, item)
+	var width := minf(380.0 if units else 340.0, maxf(1.0, view.size.x - 24.0))
+	var left := clampf(body.get_center().x - width * 0.5, 12.0, maxf(12.0, view.size.x - width - 12.0))
+	return Rect2(left, 28.0, width, 60.0)
+
+## The card's touch buttons, right to left: ✕ always, ◀ ▶ only while the tap group has another target.
+func card_buttons(view) -> Dictionary:
+	var card := card_rect(view)
+	if card.size == Vector2.ZERO: return {}
+	var buttons := {}
+	var right := card.end.x - 6.0
+	var names := ["close"]
+	if cycle_targets.size() > 1 and target_index(cycle_targets, selected_collection, selected_id) >= 0:
+		names = ["close", "next", "previous"]
+	for name in names:
+		buttons[name] = Rect2(Vector2(right - CARD_BUTTON_SIZE.x, card.position.y + 4.0), CARD_BUTTON_SIZE)
+		right -= CARD_BUTTON_SIZE.x + 4.0
+	return buttons
+
+func card_button_at(view, position: Vector2) -> String:
+	if not enabled or selected_id < 0: return ""
+	var buttons := card_buttons(view)
+	for name in buttons:
+		if (buttons[name] as Rect2).grow(4.0).has_point(position): return String(name)
+	return ""
+
+func _press_card_button(view, name: String) -> void:
+	match name:
+		"close": cancel(view)
+		"next": cycle_selection(view, 1)
+		"previous": cycle_selection(view, -1)
+
+func _draw_card_buttons(view) -> void:
+	var labels := {"close": "✕", "next": "▶", "previous": "◀"}
+	var buttons := card_buttons(view)
+	for name in buttons:
+		var rect: Rect2 = buttons[name]
+		view.draw_rect(rect, Color(0.12, 0.15, 0.22, 0.98))
+		view.draw_rect(rect, Color("#8995ad") if name == "close" else view.GOLD, false, 1.5)
+		view.draw_string(FONT, Vector2(rect.position.x, rect.position.y + 23.0), String(labels[name]), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 18, Color("#e8edf5"))
 
 func target_at(view, position: Vector2) -> Dictionary:
 	# Units are drawn above structures. Resolve the visible foreground first;
@@ -178,6 +228,17 @@ func begin_gui_input(view, event: InputEvent) -> bool:
 		position = event.position
 	else:
 		return false
+	pressed_button = card_button_at(view, position)
+	if not pressed_button.is_empty():
+		start_position = position
+		pressed_id = -1
+		pressed_targets = []
+		canceled = false
+		if event is InputEventScreenTouch:
+			touch_index = event.index
+			suppress_emulated_mouse = true
+		else: mouse_down = true
+		return true
 	var candidates := ordered_targets(view, position)
 	var target := {"collection": "structures", "id": -1}
 	if not candidates.is_empty():
@@ -201,6 +262,14 @@ func _move(view, position: Vector2) -> void:
 
 func _release(view, position: Vector2, interrupted: bool) -> void:
 	_move(view, position)
+	if not pressed_button.is_empty():
+		var name := pressed_button
+		pressed_button = ""
+		if enabled and not canceled and not interrupted and card_button_at(view, position) == name:
+			_press_card_button(view, name)
+		touch_index = -1
+		mouse_down = false
+		return
 	if enabled and not canceled and not interrupted:
 		var matches := false
 		if pressed_id < 0:
@@ -276,6 +345,7 @@ func draw(view) -> void:
 	if item.is_empty(): return
 	if selected_collection == "units":
 		UnitInspection.draw(view, item, spectator, navigation_hint())
+		_draw_card_buttons(view)
 		return
 	var structure := item
 	var kind := String(structure.kind)
@@ -322,3 +392,4 @@ func draw(view) -> void:
 	else:
 		view.draw_string(FONT, Vector2(left + 12.0, 148.0), hint, HORIZONTAL_ALIGNMENT_LEFT, width - 24.0, 12, view.GOLD)
 		view.draw_string(FONT, Vector2(left + 12.0, 176.0), "Shift+Tab: 이전 · 빈 전장/Esc: 닫기", HORIZONTAL_ALIGNMENT_LEFT, width - 24.0, 12, Color("#8995ad"))
+	_draw_card_buttons(view)

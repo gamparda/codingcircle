@@ -81,7 +81,14 @@ static func _build_connect_screen(main, message: String = "") -> void:
 	var solo_tile := UIKit.menu_tile("👑", Localization.text("혼자 하기"), _solo_caption(main), UIKit.GOLD_DEEP, false, 76.0)
 	solo_tile.name = "SoloButton"
 	solo_tile.pressed.connect(func(): _build_solo_screen(main))
-	column.add_child(solo_tile)
+	var solo_row := HBoxContainer.new()
+	solo_row.name = "SoloRow"
+	solo_row.add_theme_constant_override("separation", 6)
+	column.add_child(solo_row)
+	solo_row.add_child(solo_tile)
+	var resume_tile := _continue_tile(main)
+	if resume_tile != null:
+		solo_row.add_child(resume_tile)
 	var preset: Dictionary = main._active_preset()
 	var deck_names := PackedStringArray()
 	for kind in preset.units:
@@ -131,8 +138,8 @@ static func _build_connect_screen(main, message: String = "") -> void:
 	var Notices = load("res://scripts/Notices.gd")
 	Notices.add_button(main, corner)
 	# Every menu button wears the board's wood and iron.
-	for tile in [battle_tile, solo_tile, deck_tile]:
-		LobbyScene.dress_wood(tile, tile == battle_tile)
+	for tile in [battle_tile, solo_tile, deck_tile, resume_tile]:
+		if tile != null: LobbyScene.dress_wood(tile, tile == battle_tile)
 	for button in tools.get_children() + corner.get_children():
 		if button is Button:
 			LobbyScene.dress_wood(button)
@@ -145,6 +152,48 @@ static func _build_connect_screen(main, message: String = "") -> void:
 				Notices.pop_important(main)).call_deferred()
 	main.updater.set_safe_to_update(main._client_can_update())
 	main.updater.check_for_update()
+
+## The most likely next solo battle, one press away: a saved expedition, the next uncleared campaign stage
+## (its brief, with the deck slot chips), or today's challenge. {} when nothing is waiting.
+static func continue_target(main) -> Dictionary:
+	var expedition: Dictionary = preload("res://scripts/run/RunRecords.gd").expedition(main.save_data)
+	if not expedition.saved.is_empty():
+		return {"kind": "expedition", "title": Localization.text("원정"), "caption": Localization.text("이어하기")}
+	var unlocked := int(main.save_data.campaign_unlocked)
+	if unlocked <= ServerAI.MAX_STAGE and not bool(main.save_data.campaign_records[unlocked - 1].cleared):
+		return {"kind": "campaign", "stage": unlocked, "title": Localization.text("%d단계") % unlocked, "caption": Localization.text("캠페인 이어하기")}
+	if not bool(DailyChallenge.record_for(main.save_data, {"key": DailyChallenge.date_key()}).get("won", false)):
+		return {"kind": "daily", "title": Localization.text("일일 도전"), "caption": Localization.text("오늘의 도전")}
+	return {}
+
+static func open_continue(main, target: Dictionary) -> void:
+	match String(target.get("kind", "")):
+		"expedition":
+			var ExpeditionFlow = preload("res://scripts/screens/ExpeditionFlow.gd")
+			var saved = preload("res://scripts/run/ExpeditionRun.gd").from_saved(preload("res://scripts/run/RunRecords.gd").expedition(main.save_data).saved)
+			if saved.is_empty():
+				_build_solo_screen(main)
+				return
+			main.expedition_run = saved
+			ExpeditionFlow.show_map(main)
+		"campaign":
+			main._build_ai_stage_screen(true)
+			main._show_stage_brief(int(target.stage))
+		"daily":
+			_build_solo_screen(main)
+			main._show_daily_brief()
+
+static func _continue_tile(main) -> Button:
+	var target := continue_target(main)
+	if target.is_empty():
+		return null
+	var tile := UIKit.menu_tile("▶", String(target.title), String(target.caption), UIKit.GOLD_DEEP, false, 76.0)
+	tile.name = "ContinueButton"
+	tile.size_flags_horizontal = Control.SIZE_FILL
+	tile.custom_minimum_size.x = 190
+	tile.tooltip_text = Localization.text("마지막으로 하던 혼자 하기를 바로 이어서 합니다")
+	tile.pressed.connect(func(): open_continue(main, target))
+	return tile
 
 static func _solo_caption(main) -> String:
 	var parts := PackedStringArray()

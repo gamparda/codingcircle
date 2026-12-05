@@ -59,6 +59,8 @@ static func _actions(main) -> Array:
 	elif main.expedition_run.is_empty() and main.ghost_context.is_empty() and main.daily_challenge.is_empty() and main.draft_context.is_empty() and not main.campaign_mode:
 		actions.append(["처음부터 다시", "PracticeResetButton", main._restart_practice])
 		actions.append(["상대 덱 바꾸기", "PracticeEnemyDeckButton", main._show_practice_deck])
+	elif main._can_restart_recorded_battle():
+		actions.append(["처음부터 다시", "RestartBattleButton", main._confirm_restart_recorded_battle])
 	actions.append(["유닛·구조물 정보", "PauseInfoButton", main._toggle_stats_panel])
 	if main.account.can_cheat():
 		actions.append(["치트", "PauseCheatButton", func(): preload("res://scripts/screens/CheatPanel.gd").show(main)])

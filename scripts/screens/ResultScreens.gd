@@ -20,6 +20,7 @@ const BattleReportBrowser = preload("res://scripts/ui/BattleReportBrowser.gd")
 const EndlessFlow = preload("res://scripts/screens/EndlessFlow.gd")
 const RunRecords = preload("res://scripts/run/RunRecords.gd")
 const ExpeditionFlow = preload("res://scripts/screens/ExpeditionFlow.gd")
+const DeckSlotChips = preload("res://scripts/ui/DeckSlotChips.gd")
 
 ## Account for the confirmed result before any visual delay; keep the reward
 ## presentation so recovery can rebuild the screen without awarding it again.
@@ -289,8 +290,11 @@ static func _show_result(main, winner: int) -> void:
 		UIKit.UISounds.play("victory", -12.0)
 	var rematch_text := Localization.text("계속") if main.local_ai_mode and not main.expedition_run.is_empty() else Localization.text("다시 도전") if main.local_ai_mode else ("대기실로" if not main.network.client_session.is_empty() else Localization.text("재경기 준비"))
 	var rematch = main._styled_button(rematch_text, Color("#d0803a"), true)
-	rematch.position = Vector2(25 if advances else 65, 306 + extra)
-	rematch.size = Vector2(165 if advances else 215, 58)
+	# A lost (or drawn) campaign battle offers trying again with another deck slot in the middle slot.
+	var deck_retry: bool = main.local_ai_mode and main.campaign_mode and winner != main.own_side
+	var three := bool(advances) or deck_retry
+	rematch.position = Vector2(25 if three else 65, 306 + extra)
+	rematch.size = Vector2(165 if three else 215, 58)
 	rematch.pressed.connect(func():
 		rematch.disabled = true
 		if main.local_ai_mode and not main.expedition_run.is_empty():
@@ -321,10 +325,17 @@ static func _show_result(main, winner: int) -> void:
 			main._start_local_ai_battle(main.current_ai_stage + 1, true)
 		)
 		inner.add_child(next_stage)
+	elif deck_retry:
+		var swap = main._styled_button(Localization.text("덱 바꿔 도전"), Color("#3d8f83"), false)
+		swap.name = "DeckRetryButton"
+		swap.position = Vector2(207, 306 + extra)
+		swap.size = Vector2(165, 58)
+		swap.pressed.connect(func(): _show_deck_retry(main))
+		inner.add_child(swap)
 	var back = main._styled_button(Localization.text("모드 선택") if not main.endless_run.is_empty() or not main.expedition_run.is_empty() or not main.daily_challenge.is_empty() or not main.draft_context.is_empty() else Localization.text("단계 선택") if main.local_ai_mode else Localization.text("이전 화면으로"), Color("#697386"), false)
 	back.name = "BackToMenuButton"
-	back.position = Vector2(389 if advances else 300, 306 + extra)
-	back.size = Vector2(165 if advances else 215, 58)
+	back.position = Vector2(389 if three else 300, 306 + extra)
+	back.size = Vector2(165 if three else 215, 58)
 	if main.local_ai_mode and not main.expedition_run.is_empty():
 		back.pressed.connect(func(): ExpeditionFlow.leave(main))
 	elif main.local_ai_mode and not main.ghost_context.is_empty():
@@ -336,6 +347,20 @@ static func _show_result(main, winner: int) -> void:
 	else:
 		back.pressed.connect(main._exit_battle_to_menu)
 	inner.add_child(back)
+
+## After a lost campaign battle: pick another deck slot (or edit one) and fight the same stage again.
+static func _show_deck_retry(main) -> void:
+	var stage: int = main.current_ai_stage
+	var column = main._action_panel(Localization.text("덱 바꿔 도전 · %02d단계") % stage, Rect2(240, 150, 800, 420))
+	main.action_overlay.name = "DeckRetryOverlay"
+	var enemy := MultiplayerUI.label(Localization.text("상대 덱 · %s") % CampaignBrief.enemy_deck(stage), 14, MultiplayerUI.MUTED)
+	enemy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(enemy)
+	DeckSlotChips.add(main, column, func(): main._build_ai_stage_screen(true); main._show_stage_brief(stage))
+	MultiplayerUI.button(main, column, Localization.text("이 덱으로 다시 도전"), "DeckRetryStart", func():
+		main._dismiss_action_overlay()
+		main._start_local_ai_battle(stage), true)
+	MultiplayerUI.button(main, column, Localization.text("닫기"), "DeckRetryClose", main._dismiss_action_overlay)
 
 ## Opponent card + personal online record, shown under the result details of online matches.
 static func _match_strip(main, winner: int, at: Vector2, width: float) -> Control:

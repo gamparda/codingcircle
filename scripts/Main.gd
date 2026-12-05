@@ -20,6 +20,7 @@ const LocalBattlePause = preload("res://scripts/screens/LocalBattlePause.gd")
 const EndlessFlow = preload("res://scripts/screens/EndlessFlow.gd")
 const ExpeditionFlow = preload("res://scripts/screens/ExpeditionFlow.gd")
 const UnitPurchaseHold = preload("res://scripts/screens/UnitPurchaseHold.gd")
+const RecordedBattleSpeed = preload("res://scripts/screens/RecordedBattleSpeed.gd")
 const PatchNotes = preload("res://scripts/PatchNotes.gd")
 const MetaStats = preload("res://scripts/MetaStats.gd")
 
@@ -86,6 +87,10 @@ var cheat_flags: Dictionary = {}
 var match_looks: Array = []
 var practice_pause_button: Button
 var practice_speed_button: Button
+## Speed of recorded offline battles (RecordedBattleSpeed); kept for the session.
+var recorded_speed := 1.0
+## Where the deck screen goes after saving or cancelling when a pre-battle screen opened it (DeckSlotChips).
+var deck_screen_return := Callable()
 var action_overlay: Control
 var latency_label: Label
 var recovery_label: Label
@@ -423,7 +428,7 @@ func _process(delta: float) -> void:
 		elif not expedition_run.is_empty(): ExpeditionFlow.step(self, battle_delta)
 		elif campaign_mode or not ghost_context.is_empty() or not daily_challenge.is_empty() or (local_recorder != null and practice.speed == 1.0 and not practice.unlimited):
 			# Fixed 30 Hz steps keep recorded battles deterministic, so their replays reproduce exactly.
-			local_step_accumulator += minf(battle_delta, 0.25)
+			local_step_accumulator = RecordedBattleSpeed.clamp_accumulator(local_step_accumulator + RecordedBattleSpeed.scaled_delta(self, battle_delta))
 			var step := 1.0 / float(BattleReplay.DEFAULT_HZ)
 			while local_step_accumulator >= step and local_model.winner == -1:
 				local_ai.update(local_model, step); local_model.tick(step)
@@ -865,6 +870,7 @@ func _add_menu_portrait(parent: Control, texture_path: String, position_value: V
 	MenuScreens._add_menu_portrait(self, parent, texture_path, position_value, accent, label_text)
 
 func _build_connect_screen(message: String = "") -> void:
+	deck_screen_return = Callable() # the main menu ends any pre-battle detour through the deck screen
 	if not account.unlocked():
 		preload("res://scripts/screens/LoginGate.gd").show(self, message)
 		return
@@ -1311,6 +1317,12 @@ func _resume_local_battle() -> void:
 
 func _restart_practice() -> void:
 	BattleFlow._restart_practice(self)
+
+func _can_restart_recorded_battle() -> bool:
+	return BattleFlow.can_restart_recorded(self)
+
+func _confirm_restart_recorded_battle() -> void:
+	BattleFlow.confirm_restart_recorded(self)
 
 func _confirm_surrender() -> void:
 	PracticeUI._confirm_surrender(self)

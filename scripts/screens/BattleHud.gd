@@ -9,6 +9,7 @@ const UIKit = preload("res://scripts/ui/UIKit.gd")
 const HpBar = preload("res://scripts/ui/HpBar.gd")
 const ToastLabel = preload("res://scripts/ui/ToastLabel.gd")
 const StructureLifetime = preload("res://scripts/ui/StructureLifetime.gd")
+const RecordedBattleSpeed = preload("res://scripts/screens/RecordedBattleSpeed.gd")
 
 static func _build_battle_screen(main) -> void:
 	main.replay_recording_error = ""
@@ -231,6 +232,7 @@ static func _build_battle_screen(main) -> void:
 		menu.pressed.connect(func(): _online_menu(main))
 	if main.local_ai_mode and not main.endless_run.is_empty(): preload("res://scripts/screens/EndlessFlow.gd").add_controls(main, corner)
 	elif main.local_ai_mode and not main.expedition_run.is_empty(): preload("res://scripts/screens/ExpeditionFlow.gd").add_controls(main, corner)
+	elif RecordedBattleSpeed.applies(main): RecordedBattleSpeed.add_controls(main, corner)
 	elif main.local_ai_mode and not main.campaign_mode: main._add_practice_controls(corner)
 	if main.campaign_mode and main.local_ai_mode:
 		var goal := UIKit.pill(CampaignBrief.goal(main.current_ai_stage), UIKit.GOLD, 12)
@@ -883,6 +885,8 @@ static func _resource_economy(main, counts: Dictionary) -> Dictionary:
 		if not main.campaign_mode and main.ghost_context.is_empty() and main.daily_challenge.is_empty():
 			speed = maxf(0.001, float(main.practice.speed))
 			unlimited = bool(main.practice.unlimited)
+		else:
+			speed = RecordedBattleSpeed.speed(main)
 	var generators := int(counts.kinds.get("generator", 0))
 	income += generators * float(BattleModel.STRUCTURE_STATS.generator.income)
 	return {"income": income, "capacity": capacity, "speed": speed, "unlimited": unlimited, "generators": generators}

@@ -9,6 +9,7 @@ const Localization = preload("res://scripts/Localization.gd")
 const MetaStats = preload("res://scripts/MetaStats.gd")
 const MetaStatsUI = preload("res://scripts/screens/MetaStatsUI.gd")
 const ServerLink = preload("res://scripts/ServerLink.gd")
+const DeckSlotChips = preload("res://scripts/ui/DeckSlotChips.gd")
 
 ## Today's (or this week's) challenge: decks, rule twists, best score, the leaderboard, then "도전 시작".
 static func _show_daily_brief(main, period: String = "daily") -> void:
@@ -96,13 +97,14 @@ static func _show_daily_brief(main, period: String = "daily") -> void:
 
 static func _show_stage_brief(main, stage: int) -> void:
 	if not main.campaign_mode or stage>int(main.save_data.campaign_unlocked): return
-	var column = main._action_panel("%02d · %s" % [stage,ServerAI.stage_name(stage)],Rect2(200,130,880,460))
+	var column = main._action_panel("%02d · %s" % [stage,ServerAI.stage_name(stage)],Rect2(200,70,880,580))
 	column.add_child(MultiplayerUI.label(CampaignBrief.goal(stage),19))
 	column.add_child(MultiplayerUI.label("상대 덱",14,MultiplayerUI.GOLD))
 	var deck := MultiplayerUI.label(CampaignBrief.enemy_deck(stage),16); deck.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; column.add_child(deck)
 	column.add_child(MultiplayerUI.label(CampaignBrief.conditions(stage),15,MultiplayerUI.GOLD))
 	var record: Dictionary = main.save_data.campaign_records[stage-1]
 	column.add_child(MultiplayerUI.label("최고 %s · 최단 %s" % ["★".repeat(int(record.best_stars)),"%.0f초"%float(record.fastest_win) if float(record.fastest_win)>0 else "기록 없음"],14,MultiplayerUI.MUTED))
+	DeckSlotChips.add(main, column, func(): main._build_ai_stage_screen(true); main._show_stage_brief(stage))
 	MultiplayerUI.button(main,column,"전투 시작","StartCampaignStage",func(): main._dismiss_action_overlay(); main._start_local_ai_battle(stage))
 	MultiplayerUI.button(main,column,"돌아가기","CloseCampaignBrief",main._dismiss_action_overlay)
 

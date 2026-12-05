@@ -61,6 +61,7 @@
   "ui": [
     "tests/ui_flow_test.gd",
     "tests/deck_layout_test.gd",
+    "tests/convenience_ui_test.gd",
     "tests/new_units_ui_test.gd",
     "tests/v05_ui_test.gd",
     "tests/battle_experience_ui_test.gd",
