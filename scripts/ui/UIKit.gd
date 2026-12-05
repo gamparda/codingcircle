@@ -272,6 +272,23 @@ static func button_styles(accent: Color, primary: bool) -> Dictionary:
 	focus.expand_margin_bottom = 3
 	return {"normal": with_margins(normal, 14, 6), "hover": with_margins(hover, 14, 6), "pressed": with_margins(pressed, 14, 6), "disabled": with_margins(disabled, 14, 6), "focus": focus}
 
+## Tabs, filters and other "one of these" choices: a quiet plate, the chosen one edged in gold with gold
+## text. A toggle button shows the chosen look while pressed; otherwise pass `selected`.
+static func restyle_tab(button: Button, selected: bool = false) -> void:
+	var plain := with_margins(box(SURFACE_CARD, SURFACE_CARD.darkened(0.12), LINE, 8, 1.0, 0.0, Color(0, 0, 0, 0), 0.04), 14, 6)
+	var hover := with_margins(box(SURFACE_RAISED, SURFACE_CARD, LINE.lerp(GOLD_DEEP, 0.5), 8, 1.0, 0.0, Color(0, 0, 0, 0), 0.06), 14, 6)
+	var chosen := with_margins(box(SURFACE_RAISED.lerp(GOLD_DEEP, 0.16), SURFACE_CARD.lerp(GOLD_DEEP, 0.08), GOLD, 8, 2.0, 0.0, Color(0, 0, 0, 0), 0.08), 14, 6)
+	button.add_theme_stylebox_override("normal", chosen if selected else plain)
+	button.add_theme_stylebox_override("hover", chosen if selected else hover)
+	button.add_theme_stylebox_override("pressed", chosen)
+	button.add_theme_stylebox_override("hover_pressed", chosen)
+	button.add_theme_stylebox_override("disabled", plain)
+	button.add_theme_color_override("font_color", GOLD if selected else TEXT_MUTED)
+	button.add_theme_color_override("font_hover_color", GOLD if selected else TEXT)
+	button.add_theme_color_override("font_pressed_color", GOLD)
+	button.add_theme_color_override("font_hover_pressed_color", GOLD)
+	button.add_theme_color_override("font_focus_color", GOLD if selected else TEXT)
+
 ## Only the colours of a styled button (for selection changes); style_button also wires sounds and motion.
 static func restyle(button: Button, accent: Color, primary: bool = false) -> void:
 	var styles := button_styles(accent, primary)

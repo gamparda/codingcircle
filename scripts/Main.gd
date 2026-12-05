@@ -1298,6 +1298,7 @@ func _action_panel(title: String, rect: Rect2) -> VBoxContainer:
 	action_overlay = ColorRect.new(); action_overlay.name = "BattleActionOverlay"; action_overlay.color = Color(0.02,0.03,0.05,0.95); action_overlay.size = Vector2(1280,720); action_overlay.z_index = 160; root_background.add_child(action_overlay)
 	var column := MultiplayerUI.panel(self,action_overlay,"BattleActionPanel",rect)
 	column.add_child(MultiplayerUI.label(title,26,MultiplayerUI.GOLD))
+	MultiplayerUI.finish_dialog.call_deferred(column)
 	return column
 
 func _show_stage_brief(stage: int) -> void:

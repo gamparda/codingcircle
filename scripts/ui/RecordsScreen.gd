@@ -62,7 +62,7 @@ func populate(save_data: Dictionary, session_state: Dictionary = {}) -> void:
 	summary.add_theme_constant_override("separation", 14)
 	summary.add_child(_card("AI", [
 		[str(stats.ai_matches), "경기", UIKit.TEXT], [str(stats.ai_wins), "승", UIKit.SUCCESS], [str(stats.ai_losses), "패", UIKit.DANGER],
-		["%02d" % int(stats.highest_campaign), "최고 캠페인", UIKit.TEXT], [str(stats.total_stars), "별", UIKit.GOLD]]))
+		["%02d" % int(stats.highest_campaign) if int(stats.highest_campaign) > 0 else "—", "최고 캠페인", UIKit.TEXT], [str(stats.total_stars), "별", UIKit.GOLD]]))
 	summary.add_child(_card("온라인", [
 		[str(stats.online_completed), "완료", UIKit.TEXT], [str(stats.online_wins), "승", UIKit.SUCCESS], [str(stats.online_losses), "패", UIKit.DANGER],
 		[str(stats.online_draws), "무", UIKit.TEXT_MUTED], [str(stats.online_interrupted), "중단", UIKit.TEXT_MUTED], ["%.1f%%" % online_rate, "승률", UIKit.GOLD]]))
@@ -149,6 +149,7 @@ func populate(save_data: Dictionary, session_state: Dictionary = {}) -> void:
 		pages.add_child(page)
 		_history_panels[entry[0]] = page
 		var button := UIKit.style_button(Button.new(), UIKit.ACCENT)
+		UIKit.restyle_tab(button)
 		button.name = "RecordsTab_" + entry[0]
 		button.text = entry[1]
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -375,15 +376,20 @@ func _populate_campaign(page: VBoxContainer, save_data: Dictionary) -> void:
 
 	var heading := Label.new()
 	heading.text = Localization.text("캠페인 기록")
-	heading.add_theme_font_size_override("font_size", 18)
-	heading.add_theme_color_override("font_color", UIKit.GOLD)
+	heading.add_theme_font_size_override("font_size", UIKit.FONT_CAPTION)
+	heading.add_theme_color_override("font_color", UIKit.TEXT_MUTED)
 	page.add_child(heading)
+	# The table sits on a card and its columns share the card's width.
+	var table_card := PanelContainer.new()
+	table_card.name = "CampaignTableCard"
+	table_card.add_theme_stylebox_override("panel", UIKit.with_margins(UIKit.panel_box(UIKit.EDGE, 8, 0.0), UIKit.SPACE_XL, UIKit.SPACE_M))
+	page.add_child(table_card)
 	var table := GridContainer.new()
 	table.name = "CampaignTable"
 	table.columns = TABLE_HEADERS.size()
 	table.add_theme_constant_override("h_separation", 10)
-	table.add_theme_constant_override("v_separation", 3)
-	page.add_child(table)
+	table.add_theme_constant_override("v_separation", 6)
+	table_card.add_child(table)
 	for index in TABLE_HEADERS.size():
 		table.add_child(_cell(Localization.text(TABLE_HEADERS[index]), index, UIKit.TEXT_DIM, 13))
 	for stage in ServerAI.MAX_STAGE:
@@ -453,7 +459,11 @@ func _populate_history(page: VBoxContainer, history: Dictionary, period: String,
 	table.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	table.add_theme_constant_override("h_separation", 14)
 	table.add_theme_constant_override("v_separation", 8)
-	page.add_child(table)
+	var table_card := PanelContainer.new()
+	table_card.name = "ChallengeHistoryCard_" + period
+	table_card.add_theme_stylebox_override("panel", UIKit.with_margins(UIKit.panel_box(UIKit.EDGE, 8, 0.0), UIKit.SPACE_XL, UIKit.SPACE_M))
+	page.add_child(table_card)
+	table_card.add_child(table)
 	for index in HISTORY_HEADERS.size():
 		if index < HISTORY_WIDTHS.size():
 			table.add_child(_history_cell(HISTORY_HEADERS[index], index, UIKit.TEXT_DIM))
@@ -563,6 +573,7 @@ func _cell(text: String, index: int, color: Color, size: int) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.custom_minimum_size.x = TABLE_WIDTHS[index]
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if index < 3 else HORIZONTAL_ALIGNMENT_RIGHT
 	label.add_theme_font_size_override("font_size", size)
 	label.add_theme_color_override("font_color", color)
@@ -572,22 +583,14 @@ func _card(title: String, tiles: Array) -> PanelContainer:
 	var card := PanelContainer.new()
 	card.name = "RecordsCard_" + title
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var style := StyleBoxFlat.new()
-	style.bg_color = UIKit.SURFACE
-	style.border_color = UIKit.EDGE_SOFT
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(10)
-	style.content_margin_left = 16
-	style.content_margin_right = 16
-	style.content_margin_top = 10
-	style.content_margin_bottom = 10
+	var style := UIKit.with_margins(UIKit.panel_box(UIKit.EDGE, 8, 0.0), 16, 10)
 	card.add_theme_stylebox_override("panel", style)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
 	card.add_child(box)
 	var heading := Label.new()
 	heading.text = Localization.text(title)
-	heading.add_theme_font_size_override("font_size", 15)
+	heading.add_theme_font_size_override("font_size", UIKit.FONT_CAPTION)
 	heading.add_theme_color_override("font_color", UIKit.TEXT_MUTED)
 	box.add_child(heading)
 	var row := HBoxContainer.new()

@@ -38,6 +38,19 @@ static func section(parent: Node, title: String, name: String = "", tint: Color 
 		var heading := label(title, UIKit.FONT_CAPTION, UIKit.TEXT_MUTED); heading.name = "SectionTitle"; content.add_child(heading)
 	return content
 
+## A centred "nothing here yet" block: a gold glyph, a short title and one line on what to do next.
+static func empty_state(parent: Node, glyph: String, title: String, note: String, name: String = "EmptyState") -> VBoxContainer:
+	var box := VBoxContainer.new(); box.name = name
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.custom_minimum_size.y = 230
+	box.add_theme_constant_override("separation", UIKit.SPACE_M)
+	parent.add_child(box)
+	var icon := label(glyph, 56, GOLD); icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; box.add_child(icon)
+	var heading := label(title, 22, UIKit.TEXT); heading.name = "EmptyTitle"; heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; box.add_child(heading)
+	var line := label(note, UIKit.FONT_CAPTION + 1, MUTED); line.name = "EmptyNote"; line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; box.add_child(line)
+	return box
+
 ## The bottom row of a dialog: quiet actions on the left, the main action on the right (add_child order).
 ## A spacer between them is added by `footer_spacer`.
 static func footer(parent: Node, name: String = "DialogFooter") -> HBoxContainer:
@@ -62,6 +75,44 @@ static func fit(column: Control) -> void:
 	if spare <= 4.0: return
 	box.offset_top += floorf(spare * 0.5)
 	box.offset_bottom -= ceilf(spare * 0.5)
+	# Content added later grows it both ways, so it stays centred instead of running off the bottom.
+	box.grow_vertical = Control.GROW_DIRECTION_BOTH
+
+## Runs once a dialog from Main._action_panel has been built. Its last one or two buttons (a confirm/cancel
+## pair or a lone close) move from the stacked column into a footer row: cancel/close on the left, the action
+## on the right; a lone close sits on the right. Longer button lists (menus) stay stacked. A dialog without a
+## scrolling area then shrinks to its content.
+static func finish_dialog(column: VBoxContainer) -> void:
+	if not is_instance_valid(column) or column.has_node("DialogFooter"):
+		return
+	var trailing: Array = []
+	for index in range(column.get_child_count() - 1, -1, -1):
+		var child := column.get_child(index)
+		if not child is Button:
+			break
+		trailing.push_front(child)
+	if trailing.size() >= 1 and trailing.size() <= 2 and column.get_child_count() > trailing.size():
+		var row := footer(column)
+		var quiet: Array = trailing.filter(func(button): return _is_dismiss(button))
+		var actions: Array = trailing.filter(func(button): return not _is_dismiss(button))
+		for button in quiet:
+			button.reparent(row)
+			button.size_flags_horizontal = Control.SIZE_FILL if not actions.is_empty() else Control.SIZE_SHRINK_END
+			button.custom_minimum_size.x = maxf(button.custom_minimum_size.x, 160.0)
+		if actions.size() == 1 or actions.is_empty():
+			footer_spacer(row)
+			row.move_child(row.get_child(row.get_child_count() - 1), quiet.size() if not actions.is_empty() else 0)
+		for button in actions:
+			button.reparent(row)
+			button.custom_minimum_size.x = maxf(button.custom_minimum_size.x, 240.0)
+			if actions.size() > 1: button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var scrolls := column.find_children("*", "ScrollContainer", true, false) + column.find_children("*", "RichTextLabel", true, false)
+	if scrolls.is_empty():
+		fit(column)
+
+static func _is_dismiss(button: Button) -> bool:
+	var id := String(button.name)
+	return id.begins_with("Cancel") or id.begins_with("Close") or id.contains("Cancel") or id.ends_with("Close")
 
 static func button(main, parent: Node, text: String, name: String, callback: Callable, primary: bool = false) -> Button:
 	var node: Button = main._styled_button(text,Color("#d0803a") if primary else Color("#7a6248"),primary)
@@ -100,12 +151,16 @@ static func browser(main) -> void:
 		var chip: Button = main._styled_button(String(entry[1]),UIKit.ACCENT,false)
 		chip.name = "RoomFilter_" + String(entry[0]); chip.toggle_mode = true; chip.button_group = filter_group; chip.custom_minimum_size = Vector2(120,36)
 		chip.set_pressed_no_signal(main.lobby_filter == String(entry[0]))
+		UIKit.restyle_tab(chip)
 		var filter_id := String(entry[0])
 		chip.pressed.connect(func(): main.lobby_filter = filter_id; main.network.set_room_filter(filter_id))
 		filters.add_child(chip)
 	var scroll := ScrollContainer.new(); scroll.name = "RoomListScroll"; scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL; scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; list_column.add_child(scroll)
 	main.lobby_rows = VBoxContainer.new(); main.lobby_rows.name = "RoomRows"; main.lobby_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL; main.lobby_rows.add_theme_constant_override("separation",10); scroll.add_child(main.lobby_rows)
-	var side := VBoxContainer.new(); side.custom_minimum_size.x = 238; side.add_theme_constant_override("separation",12); body.add_child(side)
+	# The player's own settings and the match buttons on a card of their own beside the room list.
+	var side_card := PanelContainer.new(); side_card.name = "LobbySideCard"
+	side_card.add_theme_stylebox_override("panel",UIKit.with_margins(UIKit.panel_box(UIKit.EDGE,8,0.0),UIKit.SPACE_L,UIKit.SPACE_L)); body.add_child(side_card)
+	var side := VBoxContainer.new(); side.custom_minimum_size.x = 238; side.add_theme_constant_override("separation",12); side_card.add_child(side)
 	side.add_child(label("내 플레이어",16,GOLD))
 	var nickname := LineEdit.new(); nickname.name = "NicknameInput"; nickname.max_length = 16; nickname.text = main.network.client_nickname; nickname.placeholder_text = "닉네임"; nickname.custom_minimum_size.y = 44; side.add_child(nickname)
 	nickname.focus_exited.connect(func(): main._save_nickname(nickname.text))
@@ -150,10 +205,7 @@ static func listing(main, data: Dictionary) -> void:
 	main.lobby_previous_button.disabled = main.lobby_page <= 0
 	main.lobby_next_button.disabled = main.lobby_page+1 >= pages
 	if data.rooms.is_empty():
-		var empty := VBoxContainer.new(); empty.name = "NoRoomsLabel"; empty.custom_minimum_size.y = 230; empty.add_theme_constant_override("separation",12); main.lobby_rows.add_child(empty)
-		var icon := label("◇",56,GOLD); icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; empty.add_child(icon)
-		var title := label("첫 번째 방을 열어 보세요",22); title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; empty.add_child(title)
-		var note := label("대기 중인 방이 없습니다. 오른쪽 위에서 방을 만들 수 있습니다.",13,MUTED); note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; empty.add_child(note)
+		empty_state(main.lobby_rows,"◇","첫 번째 방을 열어 보세요","대기 중인 방이 없습니다. 오른쪽 위에서 방을 만들 수 있습니다.","NoRoomsLabel")
 	for room in data.rooms:
 		var card := PanelContainer.new(); card.name = "RoomRow"; card.custom_minimum_size.y = 78
 		card.add_theme_stylebox_override("panel",UIKit.with_margins(UIKit.box(UIKit.SURFACE_HI,UIKit.SURFACE,Color(EDGE.r,EDGE.g,EDGE.b,0.8),12,1.0,0.35,Color(0,0,0,0),0.08),16,10)); main.lobby_rows.add_child(card)

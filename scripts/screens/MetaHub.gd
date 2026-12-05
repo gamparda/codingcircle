@@ -70,7 +70,8 @@ static func show(main, tab: String = "quests") -> void:
 		_clear(tabs)
 		for entry in TABS:
 			var id := String(entry[0])
-			var button = main._styled_button(Localization.text(String(entry[1])), UIKit.GOLD_DEEP if id == String(state.tab) else UIKit.EDGE.lightened(0.2), id == String(state.tab))
+			var button = main._styled_button(Localization.text(String(entry[1])), UIKit.EDGE, false)
+			UIKit.restyle_tab(button, id == String(state.tab))
 			button.name = "MetaTab_" + id
 			button.custom_minimum_size = Vector2(0, 46)
 			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -124,21 +125,18 @@ static func _fill_header(main, header: HBoxContainer) -> void:
 static func _needs_meta(main, body: VBoxContainer) -> bool:
 	if main.account.is_signed_in() and not main.account.meta.is_empty():
 		return false
-	var hint := MultiplayerUI.label(Localization.text("계정으로 로그인하고 서버에 연결되면 열립니다. 온라인 대전과 서버가 확인한 캠페인·도전·무한 방어 전투로 금화와 패스 경험치를 얻습니다."), 15, UIKit.TEXT_MUTED)
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_child(hint)
+	var signed_in: bool = main.account.is_signed_in()
+	var title := Localization.text("서버에 연결되면 열립니다") if signed_in else Localization.text("로그인하면 열립니다")
+	var note := Localization.text("온라인 대전과 서버가 확인한 캠페인·도전·무한 방어 전투로 금화와 패스 경험치를 얻습니다.")
+	if not signed_in:
+		note += "\n" + Localization.text("설정 › 계정에서 로그인할 수 있습니다.")
+	MultiplayerUI.empty_state(body, "🔒", title, note, "MetaLocked")
 	return true
 
 static func _row_panel(tint: Color = UIKit.EDGE_SOFT) -> Array:
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var style := StyleBoxFlat.new()
-	style.bg_color = UIKit.SURFACE
-	style.border_color = tint
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(10)
-	style.content_margin_left = 14; style.content_margin_right = 14
-	style.content_margin_top = 8; style.content_margin_bottom = 8
+	var style := UIKit.with_margins(UIKit.panel_box(tint, 8, 0.0), 14, 8)
 	panel.add_theme_stylebox_override("panel", style)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)

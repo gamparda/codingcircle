@@ -46,7 +46,14 @@ static func _build_settings_screen(main, mobile_layout_override: bool = false) -
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.scroll_deadzone = 16
-	body.add_child(scroll)
+	# The chosen page sits on a card beside the rail.
+	var page_card := PanelContainer.new()
+	page_card.name = "SettingsPageCard"
+	page_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	page_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page_card.add_theme_stylebox_override("panel", UIKit.with_margins(UIKit.panel_box(UIKit.EDGE, 8, 0.0), UIKit.SPACE_XL, UIKit.SPACE_L))
+	body.add_child(page_card)
+	page_card.add_child(scroll)
 	if mobile_layout:
 		main.settings_touch_scroll = scroll
 	var column := VBoxContainer.new()
@@ -73,9 +80,8 @@ static func _build_settings_screen(main, mobile_layout_override: bool = false) -
 	var show_page := func(id: String):
 		for key in pages:
 			pages[key].visible = key == id
-			tabs[key].add_theme_color_override("font_color", UIKit.GOLD if key == id else Color("#c9d1e6"))
-			tabs[key].self_modulate = Color(1.7, 1.7, 2.4) if key == id else Color(0.85, 0.87, 0.95)
-			tabs[key].text = ("▸ " if key == id and not mobile_layout else "") + Localization.text(_page_title(String(key)))
+			UIKit.restyle_tab(tabs[key], key == id)
+			tabs[key].text = Localization.text(_page_title(String(key)))
 		scroll.scroll_vertical = 0
 	for key in tabs:
 		tabs[key].pressed.connect(show_page.bind(String(key)))

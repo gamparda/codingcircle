@@ -22,6 +22,7 @@ var _load_factory: Callable
 var _load_index := 0
 var _load_panel: VBoxContainer
 var _load_progress: Label
+var _load_bar: ProgressBar
 var _load_refresh: Button
 var _load_error := ""
 var _load_input_revision := 0
@@ -78,16 +79,27 @@ func begin_loading(directory_path: String, entry_reader: Callable, card_factory:
 	_load_progress.name = "ReplayShelfLoadProgress"
 	_load_progress.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_load_progress.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	UIKit.display(_load_progress, 22, UIKit.TEXT)
+	_load_progress.add_theme_font_size_override("font_size", UIKit.FONT_HEADING)
+	_load_progress.add_theme_color_override("font_color", UIKit.TEXT)
 	_load_progress.text = "보관함 파일을 찾고 있습니다"
 	_load_panel.add_child(_load_progress)
+	_load_bar = ProgressBar.new()
+	_load_bar.name = "ReplayShelfLoadBar"
+	_load_bar.show_percentage = false
+	_load_bar.custom_minimum_size = Vector2(420, 10)
+	_load_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_load_bar.max_value = 1.0
+	_load_panel.add_child(_load_bar)
 	var hint := Label.new()
-	hint.text = "읽기를 마치면 전체 검색·용량·페이지와 덱 분석을 사용할 수 있습니다. 지금 메인 화면·가져오기·코드·온라인 전투 메뉴로 이동할 수 있으며, 화면을 떠나면 남은 읽기를 중단합니다."
+	hint.text = "다 읽으면 검색·용량·덱 분석을 쓸 수 있습니다. 화면을 떠나면 남은 읽기를 멈춥니다."
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_font_size_override("font_size", UIKit.FONT_CAPTION + 1)
 	hint.add_theme_color_override("font_color", UIKit.TEXT_MUTED)
 	_load_panel.add_child(hint)
 	_load_refresh = UIKit.style_button(Button.new(), UIKit.TEAL)
+	_load_refresh.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_load_refresh.custom_minimum_size.x = 220
 	_load_refresh.name = "ReloadReplayShelf"
 	_load_refresh.text = "읽기 다시 시작"
 	_load_refresh.custom_minimum_size.y = UIKit.TOUCH_MIN_HEIGHT
@@ -143,7 +155,8 @@ func _load_batch() -> void:
 	if _load_index == _load_paths.size():
 		_finish_loading("")
 	else:
-		_load_progress.text = "보관함 읽는 중 · %d / %d개\n검색·용량 집계를 준비하고 있습니다" % [_load_index, _load_paths.size()]
+		_load_progress.text = "보관함 읽는 중 · %d / %d개" % [_load_index, _load_paths.size()]
+		_load_bar.value = float(_load_index) / maxf(1.0, float(_load_paths.size()))
 
 func _finish_loading(error: String) -> void:
 	if not _alive():
