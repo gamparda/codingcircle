@@ -166,6 +166,8 @@ python tools/run_suite.py all        # unit · network · ui · security · bala
 python tools/run_suite.py unit ui    # 일부만
 ```
 
+테스트는 CPU 수만큼 동시에 돌고(`TEST_JOBS`로 조절, 포트를 쓰는 network·security는 하나씩), 테스트마다 빈 사용자 데이터 폴더를 써서 게임의 실제 저장에는 손대지 않습니다.
+
 자세한 구성은 [테스트](#테스트)를 참고하세요.
 
 화면을 바꿨다면 캡처로 전후를 비교할 수 있습니다(창이 뜨는 일반 Godot 필요, 사용자 데이터 폴더는 끝나면 원래대로 돌려 둠):
