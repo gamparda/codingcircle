@@ -19,16 +19,6 @@ static func belongs_to(replay: Dictionary, period: String, date: String, ruleset
 	# Legacy metadata cannot establish a version. Never include a known different version.
 	return rule == "0" or rule == ruleset
 
-static func load_saved(with_analysis: bool = false) -> Array:
-	var entries: Array = []
-	for path in BattleReplay.list_saved(false):
-		var replay := BattleReplay.load_file(String(path))
-		if replay.is_empty() or String(replay.get("meta", {}).get("mode", "")) != "daily":
-			continue
-		entries.append(shelf_entry(String(path), replay, with_analysis))
-	sort_entries(entries)
-	return entries
-
 static func shelf_entry(path: String, replay: Dictionary, with_analysis: bool = false, with_fingerprint: bool = true) -> Dictionary:
 	# Keep only display/matching metadata, rather than every battle's command log.
 	var entry := {"path": path, "order": BattleReplay._storage_order(replay),

@@ -2882,9 +2882,4 @@ static func _show_challenge_score(detail: Label, analysis: Dictionary, replay: D
 	detail.add_theme_color_override("font_color", UIKit.TEAL if bool(analysis.comparable) else UIKit.TEXT_MUTED)
 
 static func _dialog_alive(dialog: Control) -> bool:
-	if not is_instance_valid(dialog) or not dialog.is_inside_tree(): return false
-	var node: Node = dialog
-	while node != null:
-		if node.is_queued_for_deletion(): return false
-		node = node.get_parent()
-	return true
+	return UIKit.alive(dialog)

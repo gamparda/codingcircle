@@ -372,10 +372,6 @@ func _on_meta_state(data: Dictionary) -> void:
 		"no_gold": "금화가 부족합니다.", "not_owned": "아직 갖지 않은 물건입니다.", "invalid": "요청을 처리하지 못했습니다."}.get(String(data.error), "")
 	meta_changed.emit()
 
-## The cosmetic worn in `slot` ("" without an account or before the server answered).
-func worn_cosmetic(slot: String) -> String:
-	return String(meta.get("equipped", {}).get(slot, "")) if is_signed_in() else ""
-
 func _title_request(sent: bool) -> bool:
 	title_message = "" if sent else "서버에 연결된 계정에서만 할 수 있습니다."
 	changed.emit()

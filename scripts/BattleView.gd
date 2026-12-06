@@ -12,7 +12,6 @@ signal rage_started(unit_id: int)
 const Motion = preload("res://scripts/BattleMotion.gd")
 
 const BLUE := Color("#5b8cff")
-const BLUE_LIGHT := Color("#8fb0ff")
 const RED := Color("#ff627d")
 const RED_LIGHT := Color("#ff9aad")
 const GOLD := Color("#f6c85f")

@@ -387,12 +387,7 @@ func populate(entries: Array, card_factory: Callable, state: Dictionary) -> void
 		get_viewport().gui_focus_changed.connect(_remember_focus)
 
 func _alive() -> bool:
-	if not is_inside_tree(): return false
-	var node: Node = self
-	while is_instance_valid(node):
-		if node.is_queued_for_deletion(): return false
-		node = node.get_parent()
-	return true
+	return UIKit.alive(self)
 
 func _usable(control: Control) -> bool:
 	return is_instance_valid(control) and control.is_visible_in_tree() and control.focus_mode != Control.FOCUS_NONE and not (control is BaseButton and control.disabled)

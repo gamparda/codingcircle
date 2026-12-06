@@ -122,9 +122,4 @@ func _arrange() -> void:
 			index += 1
 
 func _alive() -> bool:
-	if not is_inside_tree(): return false
-	var node: Node = self
-	while node != null:
-		if node.is_queued_for_deletion(): return false
-		node = node.get_parent()
-	return true
+	return UIKit.alive(self)

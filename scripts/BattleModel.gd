@@ -231,17 +231,15 @@ static func native_constants() -> Dictionary:
 		"MAX_FALLEN": MAX_FALLEN,
 	}
 
-## Whether this battle runs on the native engine.
-func is_native() -> bool:
-	return _core != null
+## Seconds until each castle may shoot again. Only the native engine reads and writes it (by name, like the
+## other battle state; see LOAD in native/src/battle_core.cpp), so no GDScript refers to it.
+var castle_cooldowns: Array = [CASTLE_INTERVAL, CASTLE_INTERVAL]
 ## Units that already made their first attack (for the "first_strike" modifier).
 var first_struck: Dictionary = {}
 ## Cheats switched on per side (super accounts; see Cheats.gd): "resources", "cooldowns", "castle".
 var cheats: Array = [{}, {}]
 ## Stats a cheat toggle replaced (unit id -> {"damage" | "speed": original}), restored when it is switched off.
 var cheat_saved: Dictionary = {}
-## Seconds until each castle may shoot again.
-var castle_cooldowns: Array = [CASTLE_INTERVAL, CASTLE_INTERVAL]
 const MAX_FALLEN := 40
 var battle_report: Array = [Report.empty_side(),Report.empty_side()]
 
@@ -924,18 +922,6 @@ func sheltered(unit: Dictionary) -> bool:
 	if depth <= 0.0:
 		return false
 	return float(unit.x) < FIELD_LEFT + depth if int(unit.side) == 0 else float(unit.x) > FIELD_RIGHT - depth
-
-func targetable(unit: Dictionary) -> bool:
-	return not sheltered(unit)
-
-## How far behind its side's advance_limit `unit` stops when its side keeps formation.
-static func formation_offset(kind: String) -> float:
-	if trait_value(kind, "guard", false):
-		return 0.0
-	var scope := unit_scope(kind)
-	if scope == "ranged":
-		return clampf(float(UNIT_STATS.get(kind, SUMMON_STATS.get(kind, {})).get("range", 0.0)) * 0.5, FORMATION_RANGED_MIN, FORMATION_RANGED_MAX)
-	return FORMATION_MELEE if scope == "melee" else 0.0
 
 ## A castle's shot: CASTLE_DAMAGE at full health, rising to CASTLE_DESPERATION times that as it falls.
 func castle_damage(side: int) -> float:

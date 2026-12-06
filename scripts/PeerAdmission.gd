@@ -39,6 +39,3 @@ func release_peer_address(peer_id: int) -> void:
 		address_connection_counts.erase(address)
 	else:
 		address_connection_counts[address] = count
-
-func forget_requests(peer_id: int) -> void:
-	request_windows.erase(peer_id)

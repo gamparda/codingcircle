@@ -1,4 +1,5 @@
 extends Node
+const UIKit = preload("res://scripts/ui/UIKit.gd")
 ## Match-local reading bookmarks and keyboard navigation for the result summary.
 
 var _main
@@ -27,12 +28,7 @@ func setup(main, scroll: ScrollContainer, close: Button, state: Dictionary, retu
 	get_tree().process_frame.connect(_restore.bind(_revision), CONNECT_ONE_SHOT)
 
 func _alive() -> bool:
-	if not is_inside_tree() or not is_instance_valid(_root) or not _root.is_visible_in_tree(): return false
-	var node: Node = _root
-	while node != null:
-		if node.is_queued_for_deletion(): return false
-		node = node.get_parent()
-	return true
+	return is_inside_tree() and UIKit.alive(_root) and _root.is_visible_in_tree()
 
 func _usable(control: Control) -> bool:
 	return is_instance_valid(control) and control.is_inside_tree() and control.is_visible_in_tree() and control.focus_mode != Control.FOCUS_NONE and not (control is BaseButton and control.disabled)

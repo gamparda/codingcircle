@@ -18,9 +18,6 @@ const NODE_COLOR := {"battle": Color("#7a6248"), "elite": Color("#8f4652"), "res
 static func active(main) -> bool:
 	return not main.expedition_run.is_empty()
 
-static func in_battle(main) -> bool:
-	return main.local_ai_mode and active(main) and String(main.expedition_run.status) == "battle"
-
 static func card_name(kind: String) -> String:
 	return String(BattleModel.UNIT_NAMES.get(kind, BattleModel.STRUCTURE_NAMES.get(kind, kind)))
 

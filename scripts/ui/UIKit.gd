@@ -10,7 +10,6 @@ extends RefCounted
 const UISounds = preload("res://scripts/ui/UISounds.gd")
 
 const BG_DEEP := Color("#0c0907")
-const BG := Color("#150f0b")
 const SURFACE := Color("#1e1610")
 const SURFACE_HI := Color("#2a1f16")
 const EDGE := Color("#6a5540")
@@ -35,7 +34,6 @@ const SURFACE_RAISED := Color("#2d241b")
 const LINE := Color("#43352a")
 
 # Type scale. Screens pick one of these instead of their own sizes.
-const FONT_DISPLAY := 32
 const FONT_TITLE := 24
 const FONT_HEADING := 18
 const FONT_BODY := 16
@@ -48,10 +46,6 @@ const SPACE_M := 12
 const SPACE_L := 16
 const SPACE_XL := 24
 
-const PLATE := preload("res://assets/ui/plate_wood.png")
-const PLATE_EMBER := preload("res://assets/ui/plate_ember.png")
-const PLATE_PRESSED := preload("res://assets/ui/plate_pressed.png")
-const CARD := preload("res://assets/ui/card_wood.png")
 const FRAME := preload("res://assets/ui/frame_iron.png")
 
 const UNIT_COLORS := {"shield": Color("#5b8cff"), "swordsman": Color("#f0765f"), "archer": Color("#9b7cf0"),
@@ -218,11 +212,6 @@ static func wood(texture: Texture2D, margin: float, modulate: Color = Color.WHIT
 	_cache[key] = style
 	return style
 
-## A colour's faint cast on wood: white leaned `amount` toward the (lightened) accent.
-static func tint_of(accent: Color, amount: float) -> Color:
-	var cast := warm(accent).lightened(0.35)
-	return Color.WHITE.lerp(Color(cast.r, cast.g, cast.b, 1.0), amount)
-
 ## The lobby's iron-bound board for big windows. Its rim is drawn outside the panel (expand margins), so a
 ## window keeps the room it had inside.
 static func frame_box() -> StyleBoxTexture:
@@ -314,6 +303,17 @@ static func style_button(button: Button, accent: Color, primary: bool = false, f
 
 # ---------------------------------------------------------------- interaction polish
 ## Hover lift + press squish. Safe to call on any Control; ignores disabled buttons.
+## True while `node` is in the tree and neither it nor an ancestor is queued for deletion: screens are freed a
+## frame after Main moves on, and late callbacks (downloads, timers) must not touch them in between.
+static func alive(node: Node) -> bool:
+	if not is_instance_valid(node) or not node.is_inside_tree():
+		return false
+	while is_instance_valid(node):
+		if node.is_queued_for_deletion():
+			return false
+		node = node.get_parent()
+	return true
+
 static func juice(control: Control, hover_scale: float = 1.025) -> void:
 	if control.has_meta("juiced"):
 		return

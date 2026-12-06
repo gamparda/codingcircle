@@ -1,4 +1,5 @@
 extends Node
+const UIKit = preload("res://scripts/ui/UIKit.gd")
 ## Keeps navigation in this screen only; no browser state is written to the save.
 
 var _root: Control
@@ -22,13 +23,8 @@ func setup(root: Control, scroll: ScrollContainer, choice: OptionButton, search:
 	_restore_after_layout()
 
 func _alive() -> bool:
-	if not is_inside_tree() or not is_instance_valid(_root): return false
 	# Main queues the background ancestor when navigating to another screen.
-	var node: Node = _root
-	while is_instance_valid(node):
-		if node.is_queued_for_deletion(): return false
-		node = node.get_parent()
-	return true
+	return is_inside_tree() and UIKit.alive(_root)
 
 func _remember_scroll(value: float) -> void:
 	if _alive() and not _restoring:

@@ -417,16 +417,6 @@ static func validate_content_manifest(candidate: Dictionary) -> bool:
 		and candidate.android_apk_url == OFFICIAL_CONTENT_PREFIX + "CatWar.apk" \
 		and hash_pattern.search(candidate.android_sha256) != null
 
-static func validate_active_metadata(candidate: Dictionary) -> bool:
-	if not _validate_content_pack_fields({
-		"content_pack_version": candidate.get("version", ""),
-		"content_pack_commit": candidate.get("commit", ""),
-		"content_pack_url": OFFICIAL_CONTENT_PREFIX + "CatWarContent.pck",
-		"content_pack_sha256": candidate.get("sha256", ""),
-	}):
-		return false
-	return candidate.get("pending_boot", false) is bool
-
 static func should_install_content(remote_version: String, current_version: String, remote_commit: String, current_commit: String) -> bool:
 	if is_newer_version(remote_version, current_version):
 		return true

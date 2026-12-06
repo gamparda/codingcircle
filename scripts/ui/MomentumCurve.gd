@@ -97,12 +97,7 @@ func _on_visibility_changed() -> void:
 	_update_processing()
 
 func _alive() -> bool:
-	if not is_inside_tree(): return false
-	var node: Node = self
-	while node != null:
-		if node.is_queued_for_deletion(): return false
-		node = node.get_parent()
-	return true
+	return UIKit.alive(self)
 
 func _point(index: int) -> Vector2:
 	var sample: Dictionary = _samples[index]

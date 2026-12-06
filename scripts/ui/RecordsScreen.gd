@@ -198,12 +198,7 @@ func _restore_scroll(position: int, period: String, revision: int) -> void:
 		_records_scroll.scroll_vertical = position
 
 func _screen_alive() -> bool:
-	if not is_inside_tree(): return false
-	var node: Node = self
-	while node != null:
-		if node.is_queued_for_deletion(): return false
-		node = node.get_parent()
-	return true
+	return UIKit.alive(self)
 
 func _begin_replay_scan() -> void:
 	if _replay_scan != null: _replay_scan.cancel()

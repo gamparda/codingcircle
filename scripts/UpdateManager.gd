@@ -294,9 +294,6 @@ func _fail_update(message: String) -> void:
 	countdown = 10.0
 	update_failed.emit(message)
 
-func _valid_installer_url(url: String) -> bool:
-	return is_trusted_installer_url(url, allow_insecure_update)
-
 static func is_trusted_manifest_url(url: String, allow_insecure: bool = false) -> bool:
 	if url == DEFAULT_UPDATE_URL:
 		return true
@@ -306,23 +303,6 @@ static func is_trusted_installer_url(url: String, allow_insecure: bool = false) 
 	if url.begins_with(OFFICIAL_DOWNLOAD_PREFIX) and url.ends_with(".exe"):
 		return true
 	return allow_insecure and (url.begins_with("http://127.0.0.1/") or url.begins_with("http://localhost/"))
-
-static func verify_manifest_signature(body: PackedByteArray, signature_base64: String, public_key_pem: String) -> bool:
-	if body.is_empty() or signature_base64.strip_edges().is_empty() or public_key_pem.strip_edges().is_empty():
-		return false
-	var public_key := CryptoKey.new()
-	if public_key.load_from_string(public_key_pem, true) != OK:
-		return false
-	var signature := Marshalls.base64_to_raw(signature_base64.strip_edges())
-	if signature.is_empty():
-		return false
-	var hashing := HashingContext.new()
-	if hashing.start(HashingContext.HASH_SHA256) != OK:
-		return false
-	if hashing.update(body) != OK:
-		return false
-	var digest := hashing.finish()
-	return Crypto.new().verify(HashingContext.HASH_SHA256, digest, signature, public_key)
 
 static func validated_port(value: String) -> int:
 	if RegEx.create_from_string("^[0-9]{1,5}$").search(value) == null:

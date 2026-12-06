@@ -49,7 +49,6 @@ var own_side := 0
 var battle_view: BattleView
 var resource_label: Label
 var timer_label: Label
-var base_label: Label
 var blue_hp_bar: ProgressBar
 var red_hp_bar: ProgressBar
 var blue_hp_label: Label
@@ -884,13 +883,6 @@ func _on_cloud_applied(message: String) -> void:
 		_build_connect_screen(message)
 	elif is_instance_valid(status_label):
 		status_label.text = message
-
-func _normalize_room_code_input(value: String) -> void:
-	if not is_instance_valid(room_code_input) or value == value.to_upper():
-		return
-	var caret := room_code_input.get_caret_column()
-	room_code_input.text = value.to_upper()
-	room_code_input.set_caret_column(caret)
 
 func _campaign_growth_summary() -> String:
 	var bonuses := BattleModel.campaign_bonuses(SaveData.campaign_growth_level(save_data))
