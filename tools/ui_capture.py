@@ -10,6 +10,9 @@ once as a desktop and once with the touch layout forced. The audits put throwawa
 a short battle, which writes replays and settings into the game's user data folder: this script copies that
 folder first and puts it back afterwards, so the installed game, source runs and tests see no change.
 
+On Windows the window opens on a separate desktop that is never shown (tools/hidden_desktop.py), so captures
+neither cover the screen nor take focus or the mouse from whoever is using the machine. --visible shows it.
+
 With --compare, every capture that exists in both folders becomes one image, before on the left and after on
 the right, in <out>/compare/. Needs Pillow (tools/requirements.txt).
 
@@ -56,18 +59,19 @@ def shot_names(audit: str) -> list:
     return re.findall(r'shot\("([^"]+)"', text)
 
 
-def capture(godot: str, out: pathlib.Path, only: list, desk_only: bool) -> bool:
+def capture(godot: str, out: pathlib.Path, only: list, desk_only: bool, visible: bool = False) -> bool:
     ok = True
     audits = [audit for audit in AUDITS if not only or any(part in name for name in shot_names(audit) for part in only)]
     if not audits:
         print("no screen matches --only " + ",".join(only))
         return False
+    launcher = [] if visible or sys.platform != "win32" else [sys.executable, "-I", str(ROOT / "tools" / "hidden_desktop.py")]
     variants = (("desk", []),) if desk_only else (("desk", []), ("phone", ["--touch"]))
     for variant, extra in variants:
         target = out / variant
         target.mkdir(parents=True, exist_ok=True)
         for audit in audits:
-            run = subprocess.run([godot, "--path", str(ROOT), "--resolution", "1920x1080", "--script", audit, "--",
+            run = subprocess.run([*launcher, godot, "--path", str(ROOT), "--resolution", "1920x1080", "--script", audit, "--",
                                   "--out=" + target.as_posix(), *extra, *(["--only=" + ",".join(only)] if only else [])], capture_output=True, text=True, encoding="utf-8", errors="replace")
             log = run.stdout + run.stderr
             done = "CAPTURES_DONE" in log
@@ -108,6 +112,7 @@ def main() -> int:
     parser.add_argument("--compare", type=pathlib.Path, help="an earlier capture folder to put side by side")
     parser.add_argument("--only", default="", help="comma-separated parts of screen names, e.g. replays,deck (see shot names in tools/ui_audit_*.gd)")
     parser.add_argument("--desk", action="store_true", help="skip the phone (touch) pass")
+    parser.add_argument("--visible", action="store_true", help="on Windows, show the window instead of using a hidden desktop")
     args = parser.parse_args()
     godot = find_godot()
     data = user_data_dir()
@@ -116,7 +121,7 @@ def main() -> int:
         if data.exists():
             shutil.copytree(data, snapshot)
         try:
-            ok = capture(godot, args.out.resolve(), [part for part in args.only.split(",") if part], args.desk)
+            ok = capture(godot, args.out.resolve(), [part for part in args.only.split(",") if part], args.desk, args.visible)
         finally:
             shutil.rmtree(data, ignore_errors=True)
             if snapshot.exists():
