@@ -11,7 +11,9 @@ func check(condition: bool, message: String) -> void:
 		printerr("FAIL: " + message)
 
 func click_control(control: Control) -> void:
-	var point := control.get_global_rect().get_center()
+	# Window pixels, not canvas units: the game sizes its window from saved settings, and the stretch mode scales
+	# the 1280x720 canvas to fit it.
+	var point := root.get_final_transform() * control.get_global_rect().get_center()
 	var move := InputEventMouseMotion.new()
 	move.position = point
 	root.push_input(move)
