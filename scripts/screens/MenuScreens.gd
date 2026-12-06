@@ -304,6 +304,8 @@ static func _build_ai_stage_screen(main, as_campaign: bool = false) -> void:
 			current
 		)
 		stage_button.custom_minimum_size = Vector2(240, 180)
+		# Columns share the row: a wide phone screen (aspect "expand") gets wider cards, not a gap on the right.
+		stage_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		stage_button.add_theme_font_size_override("font_size", 14)
 		stage_button.disabled = locked
 		_dress_stage_card(stage_button, color, stage, locked, current, record)
@@ -332,8 +334,12 @@ static func _dress_stage_card(card: Button, color: Color, stage: int, locked: bo
 	var numeral := Label.new()
 	numeral.name = "StageNumeral"
 	numeral.text = "%d" % stage
-	numeral.size = Vector2(100, 90)
-	numeral.position = Vector2(112, 22)
+	# Pinned to the top-right corner, so it stays there however wide the card grows.
+	numeral.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	numeral.offset_left = -128
+	numeral.offset_right = -28
+	numeral.offset_top = 22
+	numeral.offset_bottom = 112
 	numeral.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	UIKit.display(numeral, 84)
 	numeral.add_theme_color_override("font_color", Color(color.r, color.g, color.b, 0.16 if not locked else 0.06))
@@ -354,7 +360,9 @@ static func _dress_stage_card(card: Button, color: Color, stage: int, locked: bo
 	if current and not locked:
 		var tag := Label.new()
 		tag.text = Localization.text("다음") if int(record.best_stars) == 0 else "●"
-		tag.position = Vector2(170, 136)
+		tag.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		tag.offset_left = -70
+		tag.offset_top = 136
 		tag.add_theme_font_size_override("font_size", UIKit.FONT_CAPTION)
 		tag.add_theme_color_override("font_color", UIKit.GOLD)
 		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE

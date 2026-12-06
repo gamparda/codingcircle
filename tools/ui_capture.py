@@ -5,8 +5,9 @@
     python tools/ui_capture.py captures/after --compare captures/before  # also before|after sheets
     python tools/ui_capture.py captures/after --only replays --desk      # just the screens you changed
 
-Runs tools/ui_audit_screens.gd and tools/ui_audit_dialogs.gd in a real window (not headless) at 1920x1080,
-once as a desktop and once with the touch layout forced. The audits put throwaway progress in memory and play
+Runs tools/ui_audit_screens.gd and tools/ui_audit_dialogs.gd in a real window (not headless): once as a
+desktop at 1920x1080, once as a phone with the touch layout forced at 1920x886 (19.5:9, the shape of most
+phones, which the "expand" stretch mode turns into a wider screen than the desktop's 16:9). The audits put throwaway progress in memory and play
 a short battle, which writes replays and settings into the game's user data folder: this script copies that
 folder first and puts it back afterwards, so the installed game, source runs and tests see no change.
 
@@ -66,13 +67,14 @@ def capture(godot: str, out: pathlib.Path, only: list, desk_only: bool, visible:
         print("no screen matches --only " + ",".join(only))
         return False
     launcher = [] if visible or sys.platform != "win32" else [sys.executable, "-I", str(ROOT / "tools" / "hidden_desktop.py")]
-    variants = (("desk", []),) if desk_only else (("desk", []), ("phone", ["--touch"]))
-    for variant, extra in variants:
+    desk, phone = ("desk", "1920x1080", []), ("phone", "1920x886", ["--touch"])
+    variants = (desk,) if desk_only else (desk, phone)
+    for variant, resolution, extra in variants:
         target = out / variant
         target.mkdir(parents=True, exist_ok=True)
         for audit in audits:
-            run = subprocess.run([*launcher, godot, "--path", str(ROOT), "--resolution", "1920x1080", "--script", audit, "--",
-                                  "--out=" + target.as_posix(), *extra, *(["--only=" + ",".join(only)] if only else [])], capture_output=True, text=True, encoding="utf-8", errors="replace")
+            run = subprocess.run([*launcher, godot, "--path", str(ROOT), "--resolution", resolution, "--script", audit, "--",
+                                  "--out=" + target.as_posix(), "--window=" + resolution, *extra, *(["--only=" + ",".join(only)] if only else [])], capture_output=True, text=True, encoding="utf-8", errors="replace")
             log = run.stdout + run.stderr
             done = "CAPTURES_DONE" in log
             for line in log.splitlines():

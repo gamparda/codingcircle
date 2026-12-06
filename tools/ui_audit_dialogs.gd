@@ -6,6 +6,9 @@ extends SceneTree
 var out_dir := ""
 var only: PackedStringArray = [] # --only=a,b: save just the shots whose name contains one of these
 var main
+## The game sets its window from saved settings (touch layouts go fullscreen); --window=WxH puts a window of
+## the capture size back before each shot.
+var window_size := Vector2i.ZERO
 
 func _init() -> void:
 	for arg in OS.get_cmdline_user_args():
@@ -13,12 +16,20 @@ func _init() -> void:
 			out_dir = arg.trim_prefix("--out=")
 		elif arg.begins_with("--only="):
 			only = arg.trim_prefix("--only=").split(",", false)
+		elif arg.begins_with("--window="):
+			var parts := arg.trim_prefix("--window=").split("x")
+			window_size = Vector2i(int(parts[0]), int(parts[1]))
 		elif arg == "--touch":
 			load("res://scripts/ui/UIKit.gd").force_touch = true
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	call_deferred("run")
 
 func shot(name: String, frames: int = 8) -> void:
+	if window_size != Vector2i.ZERO and (DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED or DisplayServer.window_get_size() != window_size):
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		DisplayServer.window_set_size(window_size)
+		for i in 4:
+			await process_frame
 	for i in frames:
 		await process_frame
 	# The capture window loses focus and the game pauses itself; that overlay is not part of the screen under test.
