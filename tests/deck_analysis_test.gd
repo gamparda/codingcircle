@@ -4,6 +4,7 @@ extends SceneTree
 const BattleReplay = preload("res://scripts/BattleReplay.gd")
 const ReplayAnalysis = preload("res://scripts/ReplayAnalysis.gd")
 const DeckAnalysis = preload("res://scripts/DeckAnalysis.gd")
+const ResultScreens = preload("res://scripts/screens/ResultScreens.gd")
 var failures := 0
 
 func check(condition: bool, message: String) -> void:
@@ -57,6 +58,9 @@ func run() -> void:
 	check(line.call([-0.1, -0.3, -0.4, -0.5], 1, 0).contains("처음부터 밀렸"), "dominated")
 	check(line.call([-0.3, -0.5, -0.4, -0.7], 1, 1).contains("안정적") and line.call([0.2, 0.4, 0.5, 0.6], 0, 1).contains("처음부터"), "perspective flips for the red side")
 	check(line.call([0.0, 0.0, 0.0, 0.0], 2, 0).contains("무승부"), "draw")
+	check(not line.call([0.0, 0.0, 0.05, 0.0], 1, 0).contains("처음부터"), "an even battle that is lost is not \"behind from the start\"")
+	check(line.call([-0.1, -0.3, -0.4, -0.5], 1, 0, false) == "", "no battle-flow advice after a surrender (the losing base still stands)")
+	check(ResultScreens.base_fell({"base_hp": [500.0, 375.0]}, 1) == false and ResultScreens.base_fell({"base_hp": [0.0, 375.0]}, 1), "base_fell tells a surrender from a destroyed base")
 	check(line.call([0.1], 0, 0) == "" and line.call([0.1, 0.2, 0.3, 0.4], -1, 0) == "", "too little data gives no sentence")
 	# Before anyone has fought, deploying first must not look like a lead (or a "reversal" when the other side follows).
 	var quiet_model := BattleModel.new()

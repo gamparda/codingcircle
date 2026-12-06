@@ -118,6 +118,10 @@ func run() -> void:
 	ExpeditionRun.choose_node(lost, 0)
 	ExpeditionRun.finish_battle(lost, false, 0.0)
 	check(lost.status == "lost", "a lost battle ends the run")
+	lost["outcome"] = {"won": false, "base": 0.0}
+	check(ExpeditionFlow.result_note({"expedition_run": lost}).contains("기지가 무너져"), "a destroyed base is named as the end of the run")
+	lost["outcome"] = {"won": false, "base": 500.0}
+	check(ExpeditionFlow.result_note({"expedition_run": lost}).contains("항복") and not ExpeditionFlow.result_note({"expedition_run": lost}).contains("무너져"), "a surrender with the base standing is not called a fallen base")
 
 	# Saved runs from files.
 	var fresh := ExpeditionRun.create(9, UNITS, TACTICS, "granary")

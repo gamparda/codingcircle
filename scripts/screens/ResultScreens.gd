@@ -83,8 +83,14 @@ static func _record_result(main, winner: int) -> Dictionary:
 			ServerLink.run(main, main._flush_shared_results, Callable(), false)
 	main.result_presentation = {"winner": winner, "goals_before": goals_before,
 		"awarded_stars": awarded_stars, "growth_before": growth_before, "unlocked": unlocked,
-		"summary": ReplayAnalysis.summary_line(main.battle_curve, winner, main.own_side)}
+		"summary": ReplayAnalysis.summary_line(main.battle_curve, winner, main.own_side, base_fell(main.current_snapshot, winner))}
 	return main.result_presentation
+
+## True when the losing base was destroyed; false after a surrender or a disconnect (and for a draw).
+static func base_fell(snapshot: Dictionary, winner: int) -> bool:
+	if winner not in [0, 1]:
+		return false
+	return float(snapshot.get("base_hp", [1.0, 1.0])[1 - winner]) <= 0.0
 
 static func _show_result(main, winner: int) -> void:
 	if winner not in [0, 1, 2]:

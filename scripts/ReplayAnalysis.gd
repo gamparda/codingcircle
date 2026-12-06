@@ -126,9 +126,13 @@ static func momentum_from_snapshot(data: Dictionary) -> float:
 	return 0.0 if total <= 0.0 else clampf((power[0] - power[1]) / total * CURVE_GAIN, -1.0, 1.0)
 
 ## One sentence about how the battle went for `own_side`, from its momentum curve (blue-positive).
-static func summary_line(curve: Array, winner: int, own_side: int) -> String:
+## `base_fell` is false when the loser's base still stands (a surrender or a disconnect): the curve says nothing
+## about why such a match ended, so there is no advice.
+static func summary_line(curve: Array, winner: int, own_side: int, base_fell: bool = true) -> String:
 	var observations: Array = curve.filter(func(value): return value != null)
 	if observations.size() < 4 or winner < 0:
+		return ""
+	if not base_fell and winner != 2:
 		return ""
 	# Avoid claims about the entire match when only some intervals were seen.
 	if observations.size() != curve.size():
@@ -150,7 +154,8 @@ static func summary_line(curve: Array, winner: int, own_side: int) -> String:
 		return "접전 끝에 승리했습니다."
 	if sustained_lead(curve, own_side):
 		return "초반엔 앞섰지만 이후 전세를 내줬습니다."
-	if highest < 0.1:
+	# Never ahead and, at some point, clearly behind: an even curve to the end is not "behind from the start".
+	if highest < 0.1 and lowest <= -MIN_LEAD_SWING:
 		return "처음부터 밀렸습니다. 초반 구성을 점검해 보세요."
 	return "접전이었지만 한 끗이 모자랐습니다."
 

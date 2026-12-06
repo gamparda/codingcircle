@@ -452,7 +452,8 @@ static func record(main, winner: int) -> Dictionary:
 static func result_note(main) -> String:
 	var run: Dictionary = main.expedition_run
 	if String(run.status) == "lost":
-		return Localization.text("기지가 무너져 원정이 끝났습니다 · %d막 %d/%d") % [int(run.act), int(run.layer) + 1, ExpeditionRun.LAYERS]
+		var fell := float(run.get("outcome", {}).get("base", 0.0)) <= 0.0
+		return Localization.text("기지가 무너져 원정이 끝났습니다 · %d막 %d/%d" if fell else "항복해 원정이 끝났습니다 · %d막 %d/%d") % [int(run.act), int(run.layer) + 1, ExpeditionRun.LAYERS]
 	return Localization.text("남은 기지 체력 %d · 골드 +%d") % [int(run.base_hp), int(run.reward.get("gold", 0))]
 
 ## The result screen's continue button.
