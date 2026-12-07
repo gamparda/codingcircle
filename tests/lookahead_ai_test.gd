@@ -36,9 +36,24 @@ func _init() -> void:
 	check(model.state_hash() == before and JSON.stringify(model.battle_report) == report, "choosing a move leaves the battle as it was")
 	check(ai.last_scores.has("auto") and ai.last_scores.has("wait"), "AutoPlayer's move and saving up are always weighed: %s" % [ai.last_scores])
 	check(ai.last_scores.has(Lookahead.describe(move)), "the move made is one that was weighed")
+	var state: Dictionary = ai.base.tactics.tactical_state(model)
 	for kind in model.unit_decks[0]:
 		var affordable := float(model.resources[0]) >= model.unit_cost(0, String(kind)) and float(model.spawn_cooldowns[0].get(kind, 0.0)) <= 0.0
-		check(ai.last_scores.has(String(kind)) == affordable, "%s is weighed exactly when it can be bought" % kind)
+		var useful: bool = float(BattleModel.UNIT_STATS[kind].damage) > 0.0 or ai.base.tactics._unit_score(String(kind), state) > ai.useless_score
+		check(ai.last_scores.has(String(kind)) == (affordable and useful), "%s is weighed exactly when it can be bought and is of use" % kind)
+	# A healer with no one to buff is not tried (dozens of them looked like value a few seconds on).
+	var lone := battle()
+	lone.resources[0] = 150.0
+	var healer_ai = Lookahead.new(0, lone.unit_decks[0], 7)
+	healer_ai.choose(lone)
+	check(not healer_ai.last_scores.has("healer") and healer_ai.last_scores.has("archer"), "with no allies a healer is not tried, an archer is: %s" % [healer_ai.last_scores.keys()])
+	# Assuming several enemy styles: each blend picks one of the moves it weighed.
+	for blend in ["mean", "min"]:
+		var wary = Lookahead.new(0, model.unit_decks[0], 7)
+		wary.opponent_styles = ["weighted", "cycle"]
+		wary.opponent_blend = blend
+		var wary_move: Dictionary = wary.choose(model)
+		check(model.state_hash() == before and wary.last_scores.has(Lookahead.describe(wary_move)), "with two enemy styles (%s) a weighed move is chosen and the battle is untouched" % blend)
 	# It decides every decide_every seconds, and only then.
 	var fresh = Lookahead.new(0, model.unit_decks[0], 7)
 	var copy := model.clone()

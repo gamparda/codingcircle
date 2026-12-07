@@ -1,22 +1,57 @@
 extends SceneTree
-## Duels: LookaheadAI against AutoPlayer (the rule-abiding player ServerAI's tactics drive) on the golden
-## corpus's matchups, each played from both sides. Prints each game and the look-ahead AI's record.
+## Duels for measuring AIs: a tested player against an opponent on the golden corpus's matchups, each played
+## from both sides and with several seeds. Prints one line per game and a RECORD line. tools/ai_duel.py runs it
+## in parallel shards and sums the records.
 ##
-##   godot --headless --path . -s tools/ai_duel.gd -- [--shard=I/N] [--seeds=K] [--horizon=S] [--every=S]
-##                                                    [--base-weight=W] [--bank-weight=W] [--max-seconds=S]
-##                                                    [--baseline=1] [--margin=M]
-## Games run in order and --shard=I/N plays every Nth one from I, so N processes can share the work.
+##   godot --headless --path . -s tools/ai_duel.gd -- [options]
+##     --player=lookahead|auto        the tested side (auto: AutoPlayer, the baseline)        [lookahead]
+##     --opponent=auto|cycle|server|lookahead                                                  [auto]
+##         auto/cycle: AutoPlayer with that policy; server: ServerAI at --stage (campaign bonuses included);
+##         lookahead: LookaheadAI with its defaults (and any --opp.<setting>)
+##     --stage=N                      ServerAI's stage                                         [5]
+##     --ai.<setting>=V               a LookaheadAI setting for the tested player, e.g. --ai.horizon=10
+##                                    (lists comma-separated: --ai.opponent_styles=weighted,cycle)
+##     --opp.<setting>=V              the same for a lookahead opponent
+##     --seeds=K  --max-seconds=S  --shard=I/N  --only=<scenario>
+## Games are numbered in a fixed order; --shard=I/N plays every Nth from I.
 
 const AutoPlayer = preload("res://scripts/AutoPlayer.gd")
 const GoldenBattles = preload("res://tests/golden/golden_battles.gd")
-const DT := 1.0 / 30.0
 const Lookahead = preload("res://scripts/LookaheadAI.gd")
+const DT := 1.0 / 30.0
 
 func arg(name: String, fallback: String) -> String:
 	for value in OS.get_cmdline_user_args():
 		if value.begins_with("--%s=" % name):
 			return value.substr(name.length() + 3)
 	return fallback
+
+## A LookaheadAI with every --<prefix>.<setting>=V applied.
+func lookahead(side: int, deck: Array, seed_value: int, prefix: String):
+	var ai = Lookahead.new(side, deck, seed_value)
+	for value in OS.get_cmdline_user_args():
+		if value.begins_with("--%s." % prefix) and value.contains("="):
+			var setting := value.substr(prefix.length() + 3).get_slice("=", 0)
+			if not setting in ai:
+				printerr("unknown setting: " + setting)
+				quit(1)
+			var text := value.get_slice("=", 1)
+			match typeof(ai.get(setting)):
+				TYPE_INT: ai.set(setting, int(text))
+				TYPE_STRING: ai.set(setting, text)
+				TYPE_ARRAY: ai.set(setting, Array(text.split(","))) # --ai.opponent_styles=weighted,cycle
+				_: ai.set(setting, float(text))
+	return ai
+
+func player(kind: String, side: int, deck: Array, seed_value: int, prefix: String):
+	match kind:
+		"lookahead": return lookahead(side, deck, seed_value, prefix)
+		"auto": return AutoPlayer.new(side, "weighted", seed_value, deck)
+		"cycle": return AutoPlayer.new(side, "cycle", seed_value, deck)
+		"server": return ServerAI.new(side, int(arg("stage", "5")))
+	printerr("unknown player: " + kind)
+	quit(1)
+	return null
 
 func _init() -> void:
 	if not BattleModel.native_available():
@@ -28,42 +63,33 @@ func _init() -> void:
 	var shard_count := maxi(1, int(shard[1]))
 	var seeds := int(arg("seeds", "1"))
 	var max_seconds := float(arg("max-seconds", "300"))
+	var only := arg("only", "")
 	var games: Array = []
 	for scenario in GoldenBattles.scenarios():
-		if scenario.has("b"):
+		if scenario.has("b") and (only.is_empty() or scenario.name == only):
 			for seed_offset in seeds:
-				for ai_side in 2:
-					games.append({"scenario": scenario, "ai_side": ai_side, "seed": int(scenario.seed) + seed_offset * 1000})
+				for side in 2:
+					games.append({"scenario": scenario, "side": side, "seed": int(scenario.seed) + seed_offset * 1000})
 	var record := {"win": 0, "loss": 0, "draw": 0}
 	var decision_usec := 0
 	var decisions := 0
-	var worst := 0
 	for index in games.size():
 		if index % shard_count != shard_index:
 			continue
 		var game: Dictionary = games[index]
 		var scenario: Dictionary = game.scenario
-		var ai_side := int(game.ai_side)
+		var side := int(game.side)
 		var decks := [scenario.a, scenario.b]
 		var tactics := [scenario.ta, scenario.tb]
 		var model := BattleModel.new()
 		for s in 2:
 			model.configure_deck(s, decks[s], tactics[s])
-		var ai = Lookahead.new(ai_side, decks[ai_side], int(game.seed))
-		# --baseline: the tested side is an AutoPlayer too (what the look-ahead AI's record is measured against).
-		var stand_in = AutoPlayer.new(ai_side, "weighted", int(game.seed) + 2, decks[ai_side]) if arg("baseline", "") == "1" else null
-		ai.horizon = float(arg("horizon", str(ai.horizon)))
-		ai.decide_every = float(arg("every", str(ai.decide_every)))
-		ai.base_weight = float(arg("base-weight", str(ai.base_weight)))
-		ai.bank_weight = float(arg("bank-weight", str(ai.bank_weight)))
-		ai.margin = float(arg("margin", str(ai.margin)))
-		var opponent := AutoPlayer.new(1 - ai_side, "weighted", int(game.seed) + 1, decks[1 - ai_side])
-		var started := Time.get_ticks_msec()
+		var tested = player(arg("player", "lookahead"), side, decks[side], int(game.seed), "ai")
+		var opponent = player(arg("opponent", "auto"), 1 - side, decks[1 - side], int(game.seed) + 1, "opp")
+		if tested == null or opponent == null:
+			return
 		for step in int(max_seconds / DT):
-			if stand_in != null:
-				stand_in.update(model, DT)
-			else:
-				ai.update(model, DT)
+			tested.update(model, DT)
 			opponent.update(model, DT)
 			model.tick(DT)
 			model.drain_combat_events()
@@ -74,12 +100,13 @@ func _init() -> void:
 			# Undecided: the side with more of its base left takes it.
 			var left := [float(model.base_hp[0]) / float(model.base_max_hp[0]), float(model.base_hp[1]) / float(model.base_max_hp[1])]
 			winner = 2 if is_equal_approx(left[0], left[1]) else (0 if left[0] > left[1] else 1)
-		var result := "draw" if winner == 2 else ("win" if winner == ai_side else "loss")
+		var result := "draw" if winner == 2 else ("win" if winner == side else "loss")
 		record[result] += 1
-		decision_usec += ai.decision_usec_total
-		decisions += ai.decisions
-		worst = maxi(worst, ai.last_decision_usec)
-		print("game %d %s ai_side=%d %s t=%.0fs bases=%d/%d (%.1fs, %.1f ms/decision)" % [index, scenario.name, ai_side, result, model.elapsed,
-			roundi(model.base_hp[0]), roundi(model.base_hp[1]), (Time.get_ticks_msec() - started) / 1000.0, ai.decision_usec_total / 1000.0 / maxi(1, ai.decisions)])
-	print("RECORD win=%d loss=%d draw=%d decisions=%d avg_ms=%.2f" % [record.win, record.loss, record.draw, decisions, decision_usec / 1000.0 / maxi(1, decisions)])
+		var ms := 0.0
+		if tested is Lookahead:
+			decision_usec += tested.decision_usec_total
+			decisions += tested.decisions
+			ms = tested.decision_usec_total / 1000.0 / maxi(1, tested.decisions)
+		print("GAME %d %s side=%d %s t=%.0f bases=%d/%d ms=%.1f" % [index, scenario.name, side, result, model.elapsed, roundi(model.base_hp[0]), roundi(model.base_hp[1]), ms])
+	print("RECORD win=%d loss=%d draw=%d decisions=%d decision_ms=%.3f" % [record.win, record.loss, record.draw, decisions, decision_usec / 1000.0])
 	quit(0)

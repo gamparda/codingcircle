@@ -23,6 +23,19 @@ var base_weight := 2.0
 var bank_weight := 1.0
 ## How much better than AutoPlayer's move another move must end to be made instead.
 var margin := 5.0
+## Ground gained: each unit adds its worth times how far it has come across the field (0 at its own base, 1 at
+## the enemy's), times this. Off: meant to break stalemates, it did not (0.3 and 0.6 left draws as they were and
+## lost a little; 1.2 pushed into losses), and most draws come from matchups AutoPlayer draws against itself.
+var pressure_weight := 0.0
+## A unit that does not attack is not tried when its ServerAI tactics score is this or less (AutoPlayer skips
+## such healers too).
+var useless_score := 8.0
+## How the enemy is assumed to play on in each try: AutoPlayer policies ("weighted", "cycle"); with more than
+## one, each move is tried against each and scored by `opponent_blend` of the results ("mean" or "min", the
+## latter judging every move by the reply that hurts it most). Two styles ("weighted", "cycle", mean) scored a
+## little better (0.629 against 0.617 vs AutoPlayer) but within noise over 240 games, for twice the time.
+var opponent_styles: Array = ["weighted"]
+var opponent_blend := "mean"
 
 var side: int
 var deck: Array
@@ -76,10 +89,16 @@ func choose(model: BattleModel) -> Dictionary:
 ## Every move legal now, each structure at a few useful spots; AutoPlayer's move first.
 func candidates(model: BattleModel) -> Array:
 	var moves: Array = [{"type": "auto"}, {"type": "wait"}]
+	var state := base.tactics.tactical_state(model)
 	for kind in model.unit_decks[side]:
 		var cost := model.unit_cost(side, String(kind))
 		if float(model.resources[side]) >= cost and float(model.spawn_cooldowns[side].get(kind, 0.0)) <= 0.0:
-			moves.append({"type": "unit", "kind": String(kind)})
+			# A unit that does not attack is tried only when ServerAI's tactics see a use for it now (a healer
+			# with allies to buff): a few seconds on, a cheap healer topping up allies always looks like value,
+			# and the AI fielded dozens of them. (Attacking units are always tried: the tactics' low scores for
+			# a third bomber or a fourth necromancer are guesses reading ahead does better.)
+			if float(BattleModel.UNIT_STATS[kind].damage) > 0.0 or base.tactics._unit_score(String(kind), state) > useless_score:
+				moves.append({"type": "unit", "kind": String(kind)})
 	for kind in model.structure_decks[side]:
 		for x in spots(model, String(kind)):
 			if model.structure_placement_error(side, String(kind), x).is_empty():
@@ -140,15 +159,27 @@ func copy_player(player: AutoPlayer) -> AutoPlayer:
 	copy.cursor = player.cursor
 	return copy
 
-## How good `move` turns out: the move made on a copy, both sides playing on as AutoPlayers for `horizon`.
+## How good `move` turns out: tried against each of opponent_styles, blended (opponent_blend).
 func try_move(model: BattleModel, move: Dictionary) -> float:
+	var scores: Array = []
+	for style in opponent_styles:
+		scores.append(try_against(model, move, String(style)))
+	if opponent_blend == "min":
+		return scores.min()
+	var total := 0.0
+	for score in scores:
+		total += float(score)
+	return total / scores.size()
+
+## The move made on a copy, both sides playing on as AutoPlayers (the enemy with `style`) for `horizon`.
+func try_against(model: BattleModel, move: Dictionary, style: String) -> float:
 	var copy := model.clone()
 	var own := copy_player(base)
 	if not apply(copy, move, own):
 		return -INF
 	var players := [null, null]
 	players[side] = own
-	players[1 - side] = AutoPlayer.new(1 - side, "weighted", seed_value * 2 + 1, copy.unit_decks[1 - side])
+	players[1 - side] = AutoPlayer.new(1 - side, style, seed_value * 2 + 1, copy.unit_decks[1 - side])
 	# Our own side does not act again until its next decision would come.
 	own.timer = decide_every
 	var ticks_per_step := maxi(1, roundi(policy_step / DT))
@@ -171,7 +202,11 @@ func evaluate(model: BattleModel) -> float:
 			continue
 		var kind := String(unit.kind)
 		var cost := float(BattleModel.UNIT_STATS.get(kind, {}).get("cost", 10.0))
-		worth[int(unit.side)] += cost * float(unit.hp) / maxf(1.0, float(unit.max_hp))
+		var value := cost * float(unit.hp) / maxf(1.0, float(unit.max_hp))
+		var progress := (float(unit.x) - BattleModel.FIELD_LEFT) / (BattleModel.FIELD_RIGHT - BattleModel.FIELD_LEFT)
+		if int(unit.side) == 1:
+			progress = 1.0 - progress
+		worth[int(unit.side)] += value * (1.0 + pressure_weight * progress)
 	for structure in model.structures:
 		if float(structure.hp) <= 0.0:
 			continue
