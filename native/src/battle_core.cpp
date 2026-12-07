@@ -114,9 +114,55 @@ struct PendingHit {
 	double x = 0.0;
 };
 
+// A structure's fixed facts (side, kind, place), read once per tick instead of from its dictionary on every scan.
+// Health changes during a tick, so scans still read it from the dictionary.
+enum StructureKind { STRUCTURE_OTHER, STRUCTURE_WALL, STRUCTURE_SWAMP, STRUCTURE_TURRET, STRUCTURE_GENERATOR };
+struct StructureView {
+	Dictionary d;
+	int64_t side = 0;
+	int kind = STRUCTURE_OTHER;
+	double x = 0.0;
+	bool has_health = false;
+};
+
 // Interned keys, made when the library is initialised (a StringName cannot be built while the library is
 // still being loaded, before Godot has handed over its interface).
 struct Names {
+	// BattleModel members the engine reads and writes by name (see load_tick).
+	StringName f_cheats = StringName("cheats");
+	StringName f_curses = StringName("curses");
+	StringName f_structures = StringName("structures");
+	StringName f_resources = StringName("resources");
+	StringName f_spawn_cooldowns = StringName("spawn_cooldowns");
+	StringName f_spell_cooldowns = StringName("spell_cooldowns");
+	StringName f_spell_uses = StringName("spell_uses");
+	StringName f_base_hp = StringName("base_hp");
+	StringName f_base_max_hp = StringName("base_max_hp");
+	StringName f_invulnerable_bases = StringName("invulnerable_bases");
+	StringName f_castle_cooldowns = StringName("castle_cooldowns");
+	StringName f_modifiers = StringName("modifiers");
+	StringName f_shelter = StringName("shelter");
+	StringName f_advance_limit = StringName("advance_limit");
+	StringName f_formation = StringName("formation");
+	StringName f_combat_events = StringName("combat_events");
+	StringName f_battle_report = StringName("battle_report");
+	StringName f_fallen = StringName("fallen");
+	StringName f_spell_casts = StringName("spell_casts");
+	StringName f_structure_expirations = StringName("structure_expirations");
+	StringName f_structure_cooldowns = StringName("structure_cooldowns");
+	StringName f_summon_timers = StringName("summon_timers");
+	StringName f_summon_owners = StringName("summon_owners");
+	StringName f_revive_used = StringName("revive_used");
+	StringName f_knocked_back = StringName("knocked_back");
+	StringName f_first_struck = StringName("first_struck");
+	StringName f_cheat_saved = StringName("cheat_saved");
+	StringName f_announced_deaths = StringName("announced_deaths");
+	StringName f_announced_structure_deaths = StringName("announced_structure_deaths");
+	StringName f_next_unit_id = StringName("next_unit_id");
+	StringName f_winner = StringName("winner");
+	StringName f_elapsed = StringName("elapsed");
+	StringName f_resource_income = StringName("resource_income");
+	StringName f_resource_capacity = StringName("resource_capacity");
 	StringName id = StringName("id");
 	StringName side = StringName("side");
 	StringName kind = StringName("kind");
@@ -182,6 +228,8 @@ void BattleCore::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("clear_muster", "side"), &BattleCore::clear_muster);
 	ClassDB::bind_method(D_METHOD("last_unit"), &BattleCore::last_unit);
 	ClassDB::bind_method(D_METHOD("append_unit", "value"), &BattleCore::append_unit);
+	ClassDB::bind_method(D_METHOD("clone_core"), &BattleCore::clone_core);
+	ClassDB::bind_method(D_METHOD("advance", "model", "delta", "ticks", "keep_events"), &BattleCore::advance);
 }
 
 String BattleCore::rules_hash() { return String(BATTLE_RULES_HASH); }
@@ -607,6 +655,11 @@ struct Tick {
 	Dictionary structure_expirations, structure_cooldowns, summon_timers, summon_owners, revive_used, knocked_back,
 			first_struck, cheat_saved, announced_deaths, announced_structure_deaths;
 	bool curses_replaced = false, structures_replaced = false, casts_replaced = false;
+	std::vector<StructureView> structure_list;
+	double resource_income_rate[2] = {0.0, 0.0}, resource_capacity_value[2] = {0.0, 0.0};
+	bool resource_rates_ready[2] = {false, false};
+	bool structure_list_ready = false;
+	double swamp_radius = 0.0, swamp_speed_scale = 1.0;
 	Lane lanes[2];
 	std::vector<double> curse_xs[2];
 	int fronts[2] = {-1, -1};
@@ -676,12 +729,32 @@ struct Tick {
 		return multiplier * (is_enraged(u) ? RAGE_SPEED_MULTIPLIER : 1.0) * curse;
 	}
 
+	// The structures as views; rebuilt after the list is replaced (structures are only added between ticks).
+	const std::vector<StructureView> &structure_views() {
+		if (!structure_list_ready) {
+			structure_list.clear();
+			for (int64_t i = 0; i < structures.size(); i++) {
+				StructureView view;
+				view.d = structures[i];
+				view.side = int64_t(view.d[N->side]);
+				String kind = view.d[N->kind];
+				view.kind = kind == "wall" ? STRUCTURE_WALL : kind == "swamp" ? STRUCTURE_SWAMP : kind == "turret" ? STRUCTURE_TURRET : kind == "generator" ? STRUCTURE_GENERATOR : STRUCTURE_OTHER;
+				view.x = double(view.d[N->x]);
+				view.has_health = has_health(kind);
+				structure_list.push_back(view);
+			}
+			Dictionary swamp = structure_stats.get("swamp", Dictionary());
+			swamp_radius = double(swamp.get("radius", 0.0));
+			swamp_speed_scale = double(swamp.get("speed_scale", 1.0));
+			structure_list_ready = true;
+		}
+		return structure_list;
+	}
+
 	double swamp_scale(const Unit &u) {
-		Dictionary swamp = structure_stats["swamp"];
-		for (int64_t i = 0; i < structures.size(); i++) {
-			Dictionary s = structures[i];
-			if (String(s[N->kind]) == "swamp" && int64_t(s[N->side]) != u.side && double(s[N->hp]) > 0.0 && std::fabs(double(s[N->x]) - u.x) <= double(swamp["radius"])) {
-				double scale = double(swamp["speed_scale"]);
+		for (const StructureView &s : structure_views()) {
+			if (s.kind == STRUCTURE_SWAMP && s.side != u.side && double(s.d[N->hp]) > 0.0 && std::fabs(s.x - u.x) <= swamp_radius) {
+				double scale = swamp_speed_scale;
 				double weakness = K(u.kind).control_weakness;
 				return weakness == 1.0 ? scale : gd_maxf(0.0, 1.0 - (1.0 - scale) * weakness);
 			}
@@ -690,20 +763,19 @@ struct Tick {
 	}
 
 	Dictionary blocking_wall(int64_t side, double origin, double target_x) {
-		Dictionary best;
+		const StructureView *best = nullptr;
 		double best_distance = INF;
-		for (int64_t i = 0; i < structures.size(); i++) {
-			Dictionary s = structures[i];
-			if (int64_t(s[N->side]) == side || String(s[N->kind]) != "wall" || double(s[N->hp]) <= 0.0) continue;
-			double wall_x = double(s[N->x]);
+		for (const StructureView &s : structure_views()) {
+			if (s.side == side || s.kind != STRUCTURE_WALL) continue;
+			double wall_x = s.x;
 			bool between = (origin < wall_x && wall_x < target_x) || (target_x < wall_x && wall_x < origin);
 			double distance = std::fabs(wall_x - origin);
-			if (between && distance < best_distance) {
-				best = s;
+			if (between && distance < best_distance && double(s.d[N->hp]) > 0.0) {
+				best = &s;
 				best_distance = distance;
 			}
 		}
-		return best;
+		return best == nullptr ? Dictionary() : best->d;
 	}
 
 	void record_damage(int64_t side, const String &attacker_kind, double amount, bool killed) {
@@ -833,7 +905,7 @@ struct Tick {
 			double amount = gd_minf(gd_minf(info.plunder_cap, K(v.kind).cost * info.plunder_fraction), double(resources[enemy]));
 			if (amount > 0.0) {
 				resources[enemy] = double(resources[enemy]) - amount;
-				double capacity = double(model->call("resource_capacity", k.side));
+				double capacity = double(model->call(N->f_resource_capacity, k.side));
 				resources[k.side] = gd_minf(capacity, double(resources[k.side]) + amount);
 				k.has_plunder_cd = true;
 				k.plunder_remaining = info.plunder_cooldown;
@@ -1046,12 +1118,13 @@ struct Tick {
 		}
 		Dictionary best_structure;
 		double best_distance = INF;
-		for (int64_t i = 0; i < structures.size(); i++) {
-			Dictionary s = structures[i];
-			if (int64_t(s[N->side]) == u.side || double(s[N->hp]) <= 0.0 || !has_health(String(s[N->kind]))) continue;
-			double distance = std::fabs(double(s[N->x]) - u.x);
+		for (const StructureView &view : structure_views()) {
+			if (view.side == u.side || !view.has_health) continue;
+			const Dictionary &s = view.d;
+			if (double(s[N->hp]) <= 0.0) continue;
+			double distance = std::fabs(view.x - u.x);
 			if (distance <= u.range + 12.0 && distance < best_distance) {
-				Dictionary wall = blocking_wall(u.side, u.x, double(s[N->x]));
+				Dictionary wall = blocking_wall(u.side, u.x, view.x);
 				best_structure = wall.is_empty() ? s : wall;
 				best_distance = std::fabs(double(best_structure[N->x]) - u.x);
 			}
@@ -1466,7 +1539,7 @@ struct Tick {
 		for (int side = 0; side < 2; side++) {
 			Dictionary on = cheats[side];
 			if (on.is_empty()) continue;
-			if (on.has("resources")) resources[side] = model->call("resource_capacity", side);
+			if (on.has("resources")) resources[side] = model->call(N->f_resource_capacity, side);
 			if (on.has("cooldowns")) {
 				Dictionary(spawn_cooldowns[side]).clear();
 				Dictionary(spell_cooldowns[side]).clear();
@@ -1529,12 +1602,18 @@ void Tick::run() {
 	}
 	Dictionary generator = structure_stats["generator"];
 	for (int side = 0; side < 2; side++) {
-		double income = double(model->call("resource_income", side));
-		for (int64_t i = 0; i < structures.size(); i++) {
-			Dictionary s = structures[i];
-			if (int64_t(s[N->side]) == side && String(s[N->kind]) == "generator" && double(s[N->hp]) > 0.0) income += double(generator["income"]);
+		if (!resource_rates_ready[side]) {
+			// BattleModel works these out from the side's campaign level and run modifiers, which no tick changes,
+			// so one Tick (all of an advance()) asks once.
+			resource_income_rate[side] = double(model->call(N->f_resource_income, side));
+			resource_capacity_value[side] = double(model->call(N->f_resource_capacity, side));
+			resource_rates_ready[side] = true;
 		}
-		double capacity = double(model->call("resource_capacity", side));
+		double income = resource_income_rate[side];
+		for (const StructureView &s : structure_views()) {
+			if (s.side == side && s.kind == STRUCTURE_GENERATOR && double(s.d[N->hp]) > 0.0) income += double(generator["income"]);
+		}
+		double capacity = resource_capacity_value[side];
 		resources[side] = gd_min(capacity, double(resources[side]) + income * delta);
 		Dictionary spawns = spawn_cooldowns[side];
 		Array spawn_keys = spawns.keys();
@@ -1596,12 +1675,12 @@ void Tick::run() {
 		Dictionary turret = structure_stats["turret"];
 		double turret_interval = double(turret["interval"]);
 		double turret_range = double(turret["range"]);
-		for (int64_t i = 0; i < structures.size(); i++) {
-			Dictionary s = structures[i];
-			if (String(s[N->kind]) != "turret" || double(s[N->hp]) <= 0.0) continue;
+		for (const StructureView &view : structure_views()) {
+			if (view.kind != STRUCTURE_TURRET || double(view.d[N->hp]) <= 0.0) continue;
+			Dictionary s = view.d;
 			int64_t id = int64_t(s[N->id]);
-			int64_t side = int64_t(s[N->side]);
-			double sx = double(s[N->x]);
+			int64_t side = view.side;
+			double sx = view.x;
 			double cooldown = gd_max(0.0, double(structure_cooldowns.get(id, turret_interval)) - delta * curse_speed_scale(side, sx));
 			structure_cooldowns[id] = cooldown;
 			if (cooldown > 0.0) continue;
@@ -1914,6 +1993,7 @@ void Tick::run() {
 		}
 		structures = kept;
 		structures_replaced = true;
+		structure_list_ready = false;
 	}
 	for (const Conversion &c : pending_conversions) {
 		int shaman = -1;
@@ -1967,16 +2047,20 @@ void Tick::run() {
 		event(e);
 	}
 	{
-		Dictionary live_ids;
+		// Unit ids are ints; a key of any other type names no unit (as in a Dictionary of int keys).
+		std::unordered_map<int64_t, int> live_ids;
 		for (int i = 0; i < int(U().size()); i++) live_ids[U()[i].id] = i;
+		auto live = [&live_ids](const Variant &id) { return id.get_type() == Variant::INT ? live_ids.find(int64_t(id)) : live_ids.end(); };
 		Dictionary *tables[4] = {&summon_timers, &summon_owners, &revive_used, &knocked_back};
 		for (Dictionary *table : tables) {
+			if (table->is_empty()) continue;
 			Array keys = table->keys();
 			for (int64_t k = 0; k < keys.size(); k++) {
-				if (!live_ids.has(keys[k])) {
+				auto found = live(keys[k]);
+				if (found == live_ids.end()) {
 					table->erase(keys[k]);
-				} else if (table == &summon_owners && !live_ids.has((*table)[keys[k]])) {
-					Unit &escort = U()[int(int64_t(live_ids[keys[k]]))];
+				} else if (table == &summon_owners && live((*table)[keys[k]]) == live_ids.end()) {
+					Unit &escort = U()[found->second];
 					if (K(escort.kind).has_leaderless) escort.has_leaderless = true;
 				}
 			}
@@ -2011,8 +2095,8 @@ void load_tick(Tick &t, BattleCore *core, std::vector<KindInfo> &kinds, std::vec
 	t.structure_stats = structure_stats;
 	t.delta = delta;
 	t.winner = -1;
-	t.next_unit_id = int64_t(model->get("next_unit_id"));
-#define LOAD(name) load_field(t.name, model->get(#name))
+	t.next_unit_id = int64_t(model->get(N->f_next_unit_id));
+#define LOAD(name) load_field(t.name, model->get(N->f_##name))
 	LOAD(cheats); LOAD(curses); LOAD(structures); LOAD(resources); LOAD(spawn_cooldowns); LOAD(spell_cooldowns);
 	LOAD(spell_uses); LOAD(base_hp); LOAD(base_max_hp); LOAD(invulnerable_bases); LOAD(castle_cooldowns); LOAD(modifiers);
 	LOAD(shelter); LOAD(advance_limit); LOAD(formation); LOAD(combat_events); LOAD(battle_report); LOAD(fallen);
@@ -2030,11 +2114,11 @@ void load_tick(Tick &t, BattleCore *core, std::vector<KindInfo> &kinds, std::vec
 }
 
 void store_tick(Tick &t, Object *model) {
-	if (t.curses_replaced) model->set("curses", t.curses);
-	if (t.structures_replaced) model->set("structures", t.structures);
-	if (t.casts_replaced) model->set("spell_casts", t.spell_casts);
-	model->set("next_unit_id", t.next_unit_id);
-	if (t.winner != -1) model->set("winner", t.winner);
+	if (t.curses_replaced) model->set(N->f_curses, t.curses);
+	if (t.structures_replaced) model->set(N->f_structures, t.structures);
+	if (t.casts_replaced) model->set(N->f_spell_casts, t.spell_casts);
+	model->set(N->f_next_unit_id, t.next_unit_id);
+	if (t.winner != -1) model->set(N->f_winner, t.winner);
 }
 
 int index_of_id(std::vector<Unit> &units, int64_t id) {
@@ -2047,17 +2131,67 @@ int index_of_id(std::vector<Unit> &units, int64_t id) {
 
 void BattleCore::tick(Object *model, double delta) {
 	if (model == nullptr) return;
-	if (int64_t(model->get("winner")) != -1) return;
+	if (int64_t(model->get(N->f_winner)) != -1) return;
 	sync_in();
 	exposed = Array(); // the tick makes a new units array, as `units = units.filter(...)` does in GDScript
 	has_exposed = false;
 	Tick t;
 	load_tick(t, this, kinds, units, structure_stats, model, delta);
-	t.elapsed = double(model->get("elapsed")) + delta;
-	model->set("elapsed", t.elapsed);
+	t.elapsed = double(model->get(N->f_elapsed)) + delta;
+	model->set(N->f_elapsed, t.elapsed);
 	t.run();
 	store_tick(t, model);
 	sync_out();
+}
+
+// Many ticks in one call, for looking ahead: the model's state is read once, and units are not handed back to
+// GDScript in between (nothing could look at them). Each tick is the same as tick(); returns the ticks run.
+int64_t BattleCore::advance(Object *model, double delta, int64_t ticks, bool keep_events) {
+	if (model == nullptr || ticks <= 0) return 0;
+	if (int64_t(model->get(N->f_winner)) != -1) return 0;
+	sync_in();
+	exposed = Array();
+	has_exposed = false;
+	Tick t;
+	load_tick(t, this, kinds, units, structure_stats, model, delta);
+	int64_t done = 0;
+	while (done < ticks && t.winner == -1) {
+		t.elapsed = double(model->get(N->f_elapsed)) + delta;
+		model->set(N->f_elapsed, t.elapsed);
+		t.run();
+		store_tick(t, model);
+		if (!keep_events) t.combat_events.clear();
+		done++;
+	}
+	sync_out();
+	return done;
+}
+
+// An engine holding a copy of these units (none handed out to GDScript), for a copy of the model.
+Ref<BattleCore> BattleCore::clone_core() {
+	sync_in();
+	Ref<BattleCore> copy;
+	copy.instantiate();
+	copy->kinds = kinds;
+	Dictionary index = kind_index.duplicate();
+	copy->kind_index = index;
+	copy->structure_stats = structure_stats;
+	copy->report_kinds = report_kinds;
+	copy->units.reserve(units.size());
+	const Dictionary none;
+	for (const Unit &u : units) {
+		Unit c = u;
+		c.handle = none;
+		c.has_handle = false;
+		Dictionary extra = u.extra.duplicate(true);
+		c.extra = extra;
+		Variant revived = u.revived.duplicate(true);
+		c.revived = revived;
+		Variant muster = u.muster.duplicate(true);
+		c.muster = muster;
+		copy->units.push_back(c);
+	}
+	return copy;
 }
 
 Variant BattleCore::probe(Object *model, const String &what, const Array &args) {
@@ -2065,7 +2199,7 @@ Variant BattleCore::probe(Object *model, const String &what, const Array &args) 
 	sync_in();
 	Tick t;
 	load_tick(t, this, kinds, units, structure_stats, model, 0.0);
-	t.elapsed = double(model->get("elapsed"));
+	t.elapsed = double(model->get(N->f_elapsed));
 	t.index_curses();
 	t.index_lanes();
 	t.index_fronts();

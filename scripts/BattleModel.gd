@@ -191,8 +191,9 @@ static func native_available() -> bool:
 	_native_ok = _native_matches()
 	return _native_ok
 
-func _init() -> void:
-	if native_available():
+## with_engine false: no engine yet (clone() hands the copy one of its own).
+func _init(with_engine := true) -> void:
+	if with_engine and native_available():
 		_core = ClassDB.instantiate("BattleCore")
 		if not _core.configure(UNIT_STATS, SUMMON_STATS, STRUCTURE_STATS, Report.KINDS, native_constants()):
 			push_error("BattleModel: the battle engine rejected this game data")
@@ -264,11 +265,12 @@ func configure_campaign_growth(side: int, cleared_stages: int) -> void:
 	campaign_levels[side] = clampi(cleared_stages, 0, 8)
 	resources[side] = starting_resources(side)
 
+## The engine asks for these two every tick, so they work out campaign_bonuses()'s numbers without building it.
 func resource_capacity(side: int) -> float:
-	return float(campaign_bonuses(int(campaign_levels[side])).capacity) + float(modifier(side, "capacity", 0.0))
+	return (MAX_RESOURCE + clampi(int(campaign_levels[side]), 0, 8) * CAMPAIGN_CAPACITY_STEP) + float(modifiers[side].get("capacity", 0.0))
 
 func resource_income(side: int) -> float:
-	return float(campaign_bonuses(int(campaign_levels[side])).income) + float(modifier(side, "income", 0.0))
+	return (RESOURCE_RATE + clampi(int(campaign_levels[side]), 0, 8) * CAMPAIGN_INCOME_STEP) + float(modifiers[side].get("income", 0.0))
 
 func starting_resources(side: int) -> float:
 	return minf(resource_capacity(side), float(campaign_bonuses(int(campaign_levels[side])).starting_resources) + float(modifier(side, "start", 0.0)))
@@ -726,6 +728,40 @@ func place_structure(side: int, kind: String, x: float) -> bool:
 	combat_events.append({"type": "STRUCTURE_PLACED", "structure_id": next_structure_id, "kind": kind, "x": x})
 	next_structure_id += 1
 	return true
+
+## The battle state clone() copies: every member except the units (the engine copies those).
+static var _state_fields := PackedStringArray()
+
+## A separate copy of this battle, for looking ahead (an AI trying a move and playing on): changing either one
+## leaves the other as it is.
+func clone() -> BattleModel:
+	var copy := BattleModel.new(false)
+	if _state_fields.is_empty():
+		for property in get_property_list():
+			if property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and not property.name in ["units", "_units_store", "_core"]:
+				_state_fields.append(property.name)
+	for field in _state_fields:
+		var value = get(field)
+		copy.set(field, value.duplicate(true) if value is Array or value is Dictionary else value)
+	if _core != null:
+		copy._core = _core.clone_core()
+	else:
+		copy._units_store = _units_store.duplicate(true)
+	return copy
+
+## `ticks` ticks at once, exactly as calling tick(delta) that often, stopping when the battle is decided; returns
+## the ticks run. Faster than tick() for looking ahead: the engine reads the state once. The combat events of
+## these ticks (and any not yet drained) are dropped unless keep_events.
+func advance(delta: float, ticks: int, keep_events := false) -> int:
+	if _core != null:
+		return _core.advance(self, delta, ticks, keep_events)
+	var done := 0
+	while done < ticks and winner == -1:
+		tick(delta)
+		done += 1
+	if not keep_events:
+		combat_events.clear()
+	return done
 
 ## One step of the battle. The rules live in the native engine (native/src/battle_core.cpp); a model
 ## without it cannot fight (see native_available()).

@@ -4,6 +4,7 @@
 // structs; BattleModel keeps every other piece of state (small arrays and dictionaries this code edits in place)
 // and sees units as dictionaries only when it asks (get_units), which this code reads back before the next tick.
 
+#include <godot_cpp/classes/ref.hpp>
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
@@ -96,6 +97,10 @@ public:
 	// One rule step on its own, for tests (see BattleModel's probe wrappers): "find_target", "damage",
 	// "swamp_scale", "strike", "curse", "record", "support".
 	Variant probe(Object *model, const String &what, const Array &args);
+	// `ticks` ticks at once (the same as calling tick() that often), stopping when the battle is decided; the combat
+	// events are dropped unless keep_events. For looking ahead on a copy of a battle (BattleModel.clone()).
+	int64_t advance(Object *model, double delta, int64_t ticks, bool keep_events);
+	Ref<BattleCore> clone_core();
 	int kind_of_public(const String &name);
 	void write_back(Unit &unit);
 
