@@ -37,6 +37,8 @@ var base_weight := 2.0
 ## gain in itself, and the AI buys walls and units it has no use for.
 var bank_weight := 1.0
 ## How much better than AutoPlayer's move another move must end to be made instead.
+## (With the 24 s check, 480 games: 2.5 and 10 both lost more games than they won against 5; the first
+## pass `horizon` likewise did worse at 6 and at 10 than at 8.)
 var margin := 5.0
 ## Ground gained: each unit adds its worth times how far it has come across the field (0 at its own base, 1 at
 ## the enemy's), times this. Off: meant to break stalemates, it did not (0.3 and 0.6 left draws as they were and
