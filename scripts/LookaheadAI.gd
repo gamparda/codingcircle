@@ -28,7 +28,7 @@ var margin := 5.0
 ## lost a little; 1.2 pushed into losses), and most draws come from matchups AutoPlayer draws against itself.
 var pressure_weight := 0.0
 ## A unit that does not attack is not tried when its ServerAI tactics score is this or less (AutoPlayer skips
-## such healers too).
+## such mages too).
 var useless_score := 8.0
 ## How the enemy is assumed to play on in each try: AutoPlayer policies ("weighted", "cycle"); with more than
 ## one, each move is tried against each and scored by `opponent_blend` of the results ("mean" or "min", the
@@ -93,9 +93,10 @@ func candidates(model: BattleModel) -> Array:
 	for kind in model.unit_decks[side]:
 		var cost := model.unit_cost(side, String(kind))
 		if float(model.resources[side]) >= cost and float(model.spawn_cooldowns[side].get(kind, 0.0)) <= 0.0:
-			# A unit that does not attack is tried only when ServerAI's tactics see a use for it now (a healer
-			# with allies to buff): a few seconds on, a cheap healer topping up allies always looks like value,
-			# and the AI fielded dozens of them. (Attacking units are always tried: the tactics' low scores for
+			# A unit that does not attack is tried only when ServerAI's tactics see a use for it now (the mage,
+			# kind "healer", which only raises allies' attack speed, up to a few stacks each, when allies still
+			# need them): cheap and safe at the back, a mage always looks like value a few seconds on, and the AI
+			# fielded dozens of them, with no more fighting power than a few. (Attacking units are always tried: the tactics' low scores for
 			# a third bomber or a fourth necromancer are guesses reading ahead does better.)
 			if float(BattleModel.UNIT_STATS[kind].damage) > 0.0 or base.tactics._unit_score(String(kind), state) > useless_score:
 				moves.append({"type": "unit", "kind": String(kind)})

@@ -41,12 +41,12 @@ func _init() -> void:
 		var affordable := float(model.resources[0]) >= model.unit_cost(0, String(kind)) and float(model.spawn_cooldowns[0].get(kind, 0.0)) <= 0.0
 		var useful: bool = float(BattleModel.UNIT_STATS[kind].damage) > 0.0 or ai.base.tactics._unit_score(String(kind), state) > ai.useless_score
 		check(ai.last_scores.has(String(kind)) == (affordable and useful), "%s is weighed exactly when it can be bought and is of use" % kind)
-	# A healer with no one to buff is not tried (dozens of them looked like value a few seconds on).
+	# A mage (kind "healer": it raises allies' attack speed, it heals no one) with no ally to buff is not tried.
 	var lone := battle()
 	lone.resources[0] = 150.0
 	var healer_ai = Lookahead.new(0, lone.unit_decks[0], 7)
 	healer_ai.choose(lone)
-	check(not healer_ai.last_scores.has("healer") and healer_ai.last_scores.has("archer"), "with no allies a healer is not tried, an archer is: %s" % [healer_ai.last_scores.keys()])
+	check(not healer_ai.last_scores.has("healer") and healer_ai.last_scores.has("archer"), "with no allies a mage is not tried, an archer is: %s" % [healer_ai.last_scores.keys()])
 	# Assuming several enemy styles: each blend picks one of the moves it weighed.
 	for blend in ["mean", "min"]:
 		var wary = Lookahead.new(0, model.unit_decks[0], 7)
