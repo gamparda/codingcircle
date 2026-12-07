@@ -12,7 +12,7 @@ extends SceneTree
 ##     --ai.<setting>=V               a LookaheadAI setting for the tested player, e.g. --ai.horizon=10
 ##                                    (lists comma-separated: --ai.opponent_styles=weighted,cycle)
 ##     --opp.<setting>=V              the same for a lookahead opponent
-##     --seeds=K  --max-seconds=S  --shard=I/N  --only=<scenario>
+##     --seeds=K  --first-seed=N (seeds N..N+K-1, default 0)  --max-seconds=S  --shard=I/N  --only=<scenario>
 ## Games are numbered in a fixed order; --shard=I/N plays every Nth from I.
 
 const AutoPlayer = preload("res://scripts/AutoPlayer.gd")
@@ -38,6 +38,7 @@ func lookahead(side: int, deck: Array, seed_value: int, prefix: String):
 			var text := value.get_slice("=", 1)
 			match typeof(ai.get(setting)):
 				TYPE_INT: ai.set(setting, int(text))
+				TYPE_PACKED_FLOAT64_ARRAY: ai.set(setting, PackedFloat64Array(Array(text.split(",")).map(func(v): return float(v)))) # --ai.weights=0.1,0.2,...
 				TYPE_STRING: ai.set(setting, text)
 				TYPE_ARRAY: ai.set(setting, Array(text.split(","))) # --ai.opponent_styles=weighted,cycle
 				_: ai.set(setting, float(text))
@@ -62,6 +63,7 @@ func _init() -> void:
 	var shard_index := int(shard[0])
 	var shard_count := maxi(1, int(shard[1]))
 	var seeds := int(arg("seeds", "1"))
+	var first_seed := int(arg("first-seed", "0"))
 	var max_seconds := float(arg("max-seconds", "300"))
 	var only := arg("only", "")
 	var games: Array = []
@@ -69,7 +71,7 @@ func _init() -> void:
 		if scenario.has("b") and (only.is_empty() or scenario.name == only):
 			for seed_offset in seeds:
 				for side in 2:
-					games.append({"scenario": scenario, "side": side, "seed": int(scenario.seed) + seed_offset * 1000})
+					games.append({"scenario": scenario, "side": side, "seed": int(scenario.seed) + (first_seed + seed_offset) * 1000})
 	var record := {"win": 0, "loss": 0, "draw": 0}
 	var decision_usec := 0
 	var decisions := 0

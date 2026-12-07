@@ -36,6 +36,7 @@ func _init() -> void:
 	check(model.state_hash() == before and JSON.stringify(model.battle_report) == report, "choosing a move leaves the battle as it was")
 	check(ai.last_scores.has("auto") and ai.last_scores.has("wait"), "AutoPlayer's move and saving up are always weighed: %s" % [ai.last_scores])
 	check(ai.last_scores.has(Lookahead.describe(move)), "the move made is one that was weighed")
+	check(ai.last_long_scores.has("auto") and ai.last_long_scores.size() <= ai.shortlist + 1 and ai.last_long_scores.has(Lookahead.describe(move)), "AutoPlayer's move and the best few were checked further ahead, and the move made is one of them: %s" % [ai.last_long_scores])
 	var state: Dictionary = ai.base.tactics.tactical_state(model)
 	for kind in model.unit_decks[0]:
 		var affordable := float(model.resources[0]) >= model.unit_cost(0, String(kind)) and float(model.spawn_cooldowns[0].get(kind, 0.0)) <= 0.0

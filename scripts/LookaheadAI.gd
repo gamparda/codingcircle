@@ -16,6 +16,21 @@ const DT := 1.0 / 30.0
 var decide_every := 0.5
 var horizon := 8.0
 var policy_step := 0.5
+## Tick length in the tries (the battle itself ticks at 1/30 s): 0.1 s plays as well as 1/30 s (0.606 against
+## 0.617 vs AutoPlayer, 240 games) at a third of the time, which pays for the longer check below.
+var rollout_dt := 0.1
+## Above 0: after every move is tried `horizon` ahead, the best `shortlist` of them (and AutoPlayer's move)
+## are tried again `long_horizon` ahead, and the choice is made among those on the longer tries: a move that
+## pays off over 8 s but costs the battle later is caught. Measured on 480 games each against AutoPlayer
+## (weighted / cycle; seeds 12-35, apart from the ones tuned on): no check 0.619 / 0.621; best 1 checked 16 s
+## ahead 0.671 / 0.682; 24 s 0.695 / 0.696 (and ServerAI stage 5: 0.140 -> 0.152); 32 s 0.656 / 0.690.
+## Checking the best 2, 3 or 5 did no better than the best 1 (the more moves checked, the likelier one wins
+## on a lucky try), nor did checking against two enemy styles or at 1/30 s ticks (24 s: 0.720 / 0.690, for 35
+## ms a decision against 24).
+var shortlist := 1
+var long_horizon := 24.0
+## The enemy styles assumed in the longer tries (empty: opponent_styles).
+var long_styles: Array = []
 ## Base health is worth this much resource per point when weighing positions (a unit's worth is its cost).
 var base_weight := 2.0
 ## Resources in hand count this much per point. At full value: worth any less, every purchase looks like a
@@ -30,12 +45,36 @@ var pressure_weight := 0.0
 ## A unit that does not attack is not tried when its ServerAI tactics score is this or less (AutoPlayer skips
 ## such mages too).
 var useless_score := 8.0
-## How the enemy is assumed to play on in each try: AutoPlayer policies ("weighted", "cycle"); with more than
+## How the enemy is assumed to play on in each try: AutoPlayer policies ("weighted", "cycle", or "neutral": weighted
+## without the seeded leaning toward some cards); with more than
 ## one, each move is tried against each and scored by `opponent_blend` of the results ("mean" or "min", the
 ## latter judging every move by the reply that hurts it most). Two styles ("weighted", "cycle", mean) scored a
 ## little better (0.629 against 0.617 vs AutoPlayer) but within noise over 240 games, for twice the time.
 var opponent_styles: Array = ["weighted"]
 var opponent_blend := "mean"
+## Learned evaluation: weights for features() (FEATURES order), fitted to battle outcomes by
+## tools/ai_learn.py. Empty: the hand-made worth in evaluate(). A learned score is a log-odds of winning,
+## times learned_scale so that `margin` reads in about the same units.
+## (Fitted on 181k positions from 100+ seeds it predicted held-out outcomes better than the hand-made worth,
+## log-loss 0.422 against 0.439, yet played no better: 0.604 / 0.560 against 0.617 / 0.658 vs AutoPlayer
+## weighted / cycle, 240 games. Left empty.)
+var weights := PackedFloat64Array()
+var learned_scale := 100.0
+
+## What features() measures for each side (the value is this AI's side minus the enemy's):
+##   units       worth of the units on the field (cost scaled by health), per 100
+##   power       attack rate (damage per second, with the mages' attack-speed stacks), per 10
+##   health      total health of the units, per 100
+##   stacks      attack-speed stacks from mages, per 10
+##   front       how far the foremost unit has come across the field (0 own base, 1 enemy base)
+##   advance     unit worth times how far each has come, per 100
+##   structures  worth of structures other than generators (cost scaled by health), per 100
+##   generators  generators standing
+##   base        base health, per 100
+##   bank        resources in hand, per 100
+##   mages       units that do not attack
+##   count       units on the field, per 10
+const FEATURES := ["units", "power", "health", "stacks", "front", "advance", "structures", "generators", "base", "bank", "mages", "count"]
 
 var side: int
 var deck: Array
@@ -43,8 +82,10 @@ var seed_value: int
 var timer := 0.0
 ## The AutoPlayer whose moves are the default (its build timer runs with the battle).
 var base: AutoPlayer
-## For tools and tests: what the last decision weighed (move -> score), and its time in microseconds.
+## For tools and tests: what the last decision weighed (move -> score `horizon` ahead), the moves checked
+## further ahead (move -> score `long_horizon` ahead), and its time in microseconds.
 var last_scores := {}
+var last_long_scores := {}
 var last_decision_usec := 0
 var decisions := 0
 var decision_usec_total := 0
@@ -74,16 +115,37 @@ func update(model: BattleModel, delta: float) -> void:
 ## "kind": .., "x": ..}.
 func choose(model: BattleModel) -> Dictionary:
 	last_scores = {}
+	last_long_scores = {}
+	var moves := candidates(model)
+	var scores: Array = []
+	for index in moves.size():
+		scores.append(try_move(model, moves[index], horizon))
+		last_scores[describe(moves[index])] = float(scores[index])
+	if shortlist > 0:
+		# The best few (and AutoPlayer's move) are looked at again, further ahead; only they can be chosen.
+		var order: Array = range(moves.size())
+		order.sort_custom(func(a, b): return float(scores[a]) > float(scores[b]))
+		var kept: Array = order.slice(0, shortlist)
+		if not kept.has(0):
+			kept.append(0)
+		var narrowed: Array = []
+		var rescored: Array = []
+		for index in kept:
+			narrowed.append(moves[index])
+			rescored.append(try_move(model, moves[index], long_horizon, long_styles))
+			last_long_scores[describe(moves[index])] = float(rescored[-1])
+		moves = narrowed
+		scores = rescored
+	# AutoPlayer's move unless another ends more than `margin` better.
 	var best := {"type": "auto"}
 	var best_score := -INF
-	for move in candidates(model):
-		var score := try_move(model, move)
-		last_scores[describe(move)] = score
-		if move.type == "auto":
-			best_score = score + margin
-		elif score > best_score:
-			best_score = score
-			best = move
+	for index in moves.size():
+		if moves[index].type == "auto":
+			best_score = float(scores[index]) + margin
+	for index in moves.size():
+		if moves[index].type != "auto" and float(scores[index]) > best_score:
+			best_score = float(scores[index])
+			best = moves[index]
 	return best
 
 ## Every move legal now, each structure at a few useful spots; AutoPlayer's move first.
@@ -161,10 +223,10 @@ func copy_player(player: AutoPlayer) -> AutoPlayer:
 	return copy
 
 ## How good `move` turns out: tried against each of opponent_styles, blended (opponent_blend).
-func try_move(model: BattleModel, move: Dictionary) -> float:
+func try_move(model: BattleModel, move: Dictionary, seconds: float, styles: Array = []) -> float:
 	var scores: Array = []
-	for style in opponent_styles:
-		scores.append(try_against(model, move, String(style)))
+	for style in (opponent_styles if styles.is_empty() else styles):
+		scores.append(try_against(model, move, String(style), seconds))
 	if opponent_blend == "min":
 		return scores.min()
 	var total := 0.0
@@ -172,21 +234,26 @@ func try_move(model: BattleModel, move: Dictionary) -> float:
 		total += float(score)
 	return total / scores.size()
 
-## The move made on a copy, both sides playing on as AutoPlayers (the enemy with `style`) for `horizon`.
-func try_against(model: BattleModel, move: Dictionary, style: String) -> float:
+## The move made on a copy, both sides playing on as AutoPlayers (the enemy with `style`) for `seconds`.
+func try_against(model: BattleModel, move: Dictionary, style: String, seconds: float) -> float:
 	var copy := model.clone()
 	var own := copy_player(base)
 	if not apply(copy, move, own):
 		return -INF
 	var players := [null, null]
 	players[side] = own
-	players[1 - side] = AutoPlayer.new(1 - side, style, seed_value * 2 + 1, copy.unit_decks[1 - side])
+	var enemy := AutoPlayer.new(1 - side, "weighted" if style == "neutral" else style, seed_value * 2 + 1, copy.unit_decks[1 - side])
+	if style == "neutral":
+		# The weighted policy with no seeded leanings: every card at weight 1 (an average AutoPlayer).
+		for kind in enemy.weights:
+			enemy.weights[kind] = 1.0
+	players[1 - side] = enemy
 	# Our own side does not act again until its next decision would come.
 	own.timer = decide_every
-	var ticks_per_step := maxi(1, roundi(policy_step / DT))
-	var steps := maxi(1, roundi(horizon / policy_step))
+	var ticks_per_step := maxi(1, roundi(policy_step / rollout_dt))
+	var steps := maxi(1, roundi(seconds / policy_step))
 	for step in steps:
-		if copy.advance(DT, ticks_per_step) < ticks_per_step:
+		if copy.advance(rollout_dt, ticks_per_step) < ticks_per_step:
 			break
 		for player in players:
 			player.update(copy, policy_step)
@@ -197,6 +264,12 @@ func try_against(model: BattleModel, move: Dictionary, style: String) -> float:
 func evaluate(model: BattleModel) -> float:
 	if model.winner != -1:
 		return 100000.0 if model.winner == side else (-100000.0 if model.winner != 2 else 0.0)
+	if weights.size() == FEATURES.size():
+		var measured := features(model, side)
+		var total := 0.0
+		for i in FEATURES.size():
+			total += weights[i] * measured[i]
+		return learned_scale * total
 	var worth := [0.0, 0.0]
 	for unit in model.units_view():
 		if float(unit.hp) <= 0.0:
@@ -217,6 +290,58 @@ func evaluate(model: BattleModel) -> float:
 	for s in 2:
 		worth[s] += base_weight * float(model.base_hp[s]) + bank_weight * float(model.resources[s])
 	return worth[side] - worth[1 - side]
+
+## The FEATURES of a battle for `for_side`: its measure minus the enemy's.
+static func features(model: BattleModel, for_side: int) -> PackedFloat64Array:
+	var per_side := [PackedFloat64Array(), PackedFloat64Array()]
+	for s in 2:
+		per_side[s].resize(FEATURES.size())
+		per_side[s].fill(0.0)
+	var width := BattleModel.FIELD_RIGHT - BattleModel.FIELD_LEFT
+	for unit in model.units_view():
+		if float(unit.hp) <= 0.0:
+			continue
+		var s := int(unit.side)
+		var f: PackedFloat64Array = per_side[s]
+		var kind := String(unit.kind)
+		var cost := float(BattleModel.UNIT_STATS.get(kind, {}).get("cost", 10.0))
+		var health := float(unit.hp) / maxf(1.0, float(unit.max_hp))
+		var value := cost * health
+		var progress := (float(unit.x) - BattleModel.FIELD_LEFT) / width
+		if s == 1:
+			progress = 1.0 - progress
+		var stacks := float(unit.get("support_stacks", 0))
+		f[0] += value / 100.0
+		f[1] += float(unit.damage) / maxf(0.05, float(unit.interval)) * (1.0 + stacks * BattleModel.SUPPORT_INCREMENT) / 10.0
+		f[2] += float(unit.hp) / 100.0
+		f[3] += stacks / 10.0
+		f[4] = maxf(f[4], progress)
+		f[5] += value * progress / 100.0
+		if float(unit.damage) <= 0.0:
+			f[10] += 1.0
+		f[11] += 0.1
+		per_side[s] = f
+	for structure in model.structures:
+		if float(structure.hp) <= 0.0:
+			continue
+		var s := int(structure.side)
+		var f: PackedFloat64Array = per_side[s]
+		if String(structure.kind) == "generator":
+			f[7] += 1.0
+		else:
+			var stats: Dictionary = BattleModel.STRUCTURE_STATS.get(String(structure.kind), {})
+			var health := float(structure.hp) / maxf(1.0, float(structure.get("max_hp", structure.hp)))
+			f[6] += float(stats.get("cost", 0.0)) * health / 100.0
+		per_side[s] = f
+	for s in 2:
+		var f: PackedFloat64Array = per_side[s]
+		f[8] = float(model.base_hp[s]) / 100.0
+		f[9] = float(model.resources[s]) / 100.0
+		per_side[s] = f
+	var result := PackedFloat64Array()
+	for i in FEATURES.size():
+		result.append(per_side[for_side][i] - per_side[1 - for_side][i])
+	return result
 
 static func describe(move: Dictionary) -> String:
 	match String(move.type):
