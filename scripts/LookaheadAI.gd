@@ -31,6 +31,14 @@ var shortlist := 1
 var long_horizon := 24.0
 ## The enemy styles assumed in the longer tries (empty: opponent_styles).
 var long_styles: Array = []
+## Each try is played this many times, the enemy's random choices seeded differently each time, and the
+## scores averaged: one try is one guess at how the enemy goes on; more of them weigh a move less by luck.
+## `repeats` for the tries `horizon` ahead, `long_repeats` for the longer ones.
+## Off: on 480 games each against AutoPlayer (weighted / cycle) the longer tries played 3 times scored 0.686 /
+## 0.709, 6 times 0.722 / 0.701, and 2 and 3 times 0.690 / 0.721, against 0.695 / 0.696 played once: within
+## noise (paired games about even), for 2 to 4 times the time. Luck in the tries is not what holds it back.
+var repeats := 1
+var long_repeats := 1
 ## Base health is worth this much resource per point when weighing positions (a unit's worth is its cost).
 var base_weight := 2.0
 ## Resources in hand count this much per point. At full value: worth any less, every purchase looks like a
@@ -121,7 +129,7 @@ func choose(model: BattleModel) -> Dictionary:
 	var moves := candidates(model)
 	var scores: Array = []
 	for index in moves.size():
-		scores.append(try_move(model, moves[index], horizon))
+		scores.append(try_move(model, moves[index], horizon, [], repeats))
 		last_scores[describe(moves[index])] = float(scores[index])
 	if shortlist > 0:
 		# The best few (and AutoPlayer's move) are looked at again, further ahead; only they can be chosen.
@@ -134,7 +142,7 @@ func choose(model: BattleModel) -> Dictionary:
 		var rescored: Array = []
 		for index in kept:
 			narrowed.append(moves[index])
-			rescored.append(try_move(model, moves[index], long_horizon, long_styles))
+			rescored.append(try_move(model, moves[index], long_horizon, long_styles, long_repeats))
 			last_long_scores[describe(moves[index])] = float(rescored[-1])
 		moves = narrowed
 		scores = rescored
@@ -225,10 +233,13 @@ func copy_player(player: AutoPlayer) -> AutoPlayer:
 	return copy
 
 ## How good `move` turns out: tried against each of opponent_styles, blended (opponent_blend).
-func try_move(model: BattleModel, move: Dictionary, seconds: float, styles: Array = []) -> float:
+func try_move(model: BattleModel, move: Dictionary, seconds: float, styles: Array = [], times: int = 1) -> float:
 	var scores: Array = []
 	for style in (opponent_styles if styles.is_empty() else styles):
-		scores.append(try_against(model, move, String(style), seconds))
+		var total := 0.0
+		for attempt in maxi(1, times):
+			total += try_against(model, move, String(style), seconds, attempt)
+		scores.append(total / maxi(1, times))
 	if opponent_blend == "min":
 		return scores.min()
 	var total := 0.0
@@ -237,14 +248,14 @@ func try_move(model: BattleModel, move: Dictionary, seconds: float, styles: Arra
 	return total / scores.size()
 
 ## The move made on a copy, both sides playing on as AutoPlayers (the enemy with `style`) for `seconds`.
-func try_against(model: BattleModel, move: Dictionary, style: String, seconds: float) -> float:
+func try_against(model: BattleModel, move: Dictionary, style: String, seconds: float, attempt: int = 0) -> float:
 	var copy := model.clone()
 	var own := copy_player(base)
 	if not apply(copy, move, own):
 		return -INF
 	var players := [null, null]
 	players[side] = own
-	var enemy := AutoPlayer.new(1 - side, "weighted" if style == "neutral" else style, seed_value * 2 + 1, copy.unit_decks[1 - side])
+	var enemy := AutoPlayer.new(1 - side, "weighted" if style == "neutral" else style, seed_value * 2 + 1 + attempt * 7919, copy.unit_decks[1 - side])
 	if style == "neutral":
 		# The weighted policy with no seeded leanings: every card at weight 1 (an average AutoPlayer).
 		for kind in enemy.weights:
