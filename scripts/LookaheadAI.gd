@@ -128,8 +128,13 @@ func choose(model: BattleModel) -> Dictionary:
 	last_long_scores = {}
 	var moves := candidates(model)
 	var scores: Array = []
+	# The longer check can go on from where the first tries stopped when it plays the same tries further.
+	var go_on := shortlist > 0 and long_styles.is_empty() and long_repeats == repeats and long_horizon >= horizon
+	var trails: Array = []
 	for index in moves.size():
-		scores.append(try_move(model, moves[index], horizon, [], repeats))
+		var kept: Array = []
+		scores.append(try_move(model, moves[index], horizon, [], repeats, kept if go_on else null))
+		trails.append(kept)
 		last_scores[describe(moves[index])] = float(scores[index])
 	if shortlist > 0:
 		# The best few (and AutoPlayer's move) are looked at again, further ahead; only they can be chosen.
@@ -142,7 +147,10 @@ func choose(model: BattleModel) -> Dictionary:
 		var rescored: Array = []
 		for index in kept:
 			narrowed.append(moves[index])
-			rescored.append(try_move(model, moves[index], long_horizon, long_styles, long_repeats))
+			if go_on:
+				rescored.append(go_on_with(trails[index], long_horizon - horizon))
+			else:
+				rescored.append(try_move(model, moves[index], long_horizon, long_styles, long_repeats))
 			last_long_scores[describe(moves[index])] = float(rescored[-1])
 		moves = narrowed
 		scores = rescored
@@ -233,13 +241,33 @@ func copy_player(player: AutoPlayer) -> AutoPlayer:
 	return copy
 
 ## How good `move` turns out: tried against each of opponent_styles, blended (opponent_blend).
-func try_move(model: BattleModel, move: Dictionary, seconds: float, styles: Array = [], times: int = 1) -> float:
+## With `trails` (an Array), every try's copy and players are added to it, to be played on by go_on_with().
+func try_move(model: BattleModel, move: Dictionary, seconds: float, styles: Array = [], times: int = 1, trails = null) -> float:
 	var scores: Array = []
 	for style in (opponent_styles if styles.is_empty() else styles):
 		var total := 0.0
 		for attempt in maxi(1, times):
-			total += try_against(model, move, String(style), seconds, attempt)
+			total += try_against(model, move, String(style), seconds, attempt, trails)
 		scores.append(total / maxi(1, times))
+	return blend(scores)
+
+## The tries kept by try_move() played `seconds` further, scored as try_move() scores: the same as trying
+## the move afresh for the whole time, without playing the first part again.
+func go_on_with(trails: Array, seconds: float) -> float:
+	if trails.is_empty():
+		return -INF
+	var scores: Array = []
+	for style_index in opponent_styles.size():
+		var total := 0.0
+		var times := trails.size() / opponent_styles.size()
+		for attempt in times:
+			var trail: Dictionary = trails[style_index * times + attempt]
+			play_on(trail.copy, trail.players, seconds)
+			total += evaluate(trail.copy)
+		scores.append(total / times)
+	return blend(scores)
+
+func blend(scores: Array) -> float:
 	if opponent_blend == "min":
 		return scores.min()
 	var total := 0.0
@@ -248,7 +276,7 @@ func try_move(model: BattleModel, move: Dictionary, seconds: float, styles: Arra
 	return total / scores.size()
 
 ## The move made on a copy, both sides playing on as AutoPlayers (the enemy with `style`) for `seconds`.
-func try_against(model: BattleModel, move: Dictionary, style: String, seconds: float, attempt: int = 0) -> float:
+func try_against(model: BattleModel, move: Dictionary, style: String, seconds: float, attempt: int = 0, trails = null) -> float:
 	var copy := model.clone()
 	var own := copy_player(base)
 	if not apply(copy, move, own):
@@ -263,14 +291,19 @@ func try_against(model: BattleModel, move: Dictionary, style: String, seconds: f
 	players[1 - side] = enemy
 	# Our own side does not act again until its next decision would come.
 	own.timer = decide_every
+	play_on(copy, players, seconds)
+	if trails != null:
+		trails.append({"copy": copy, "players": players})
+	return evaluate(copy)
+
+## `seconds` more of a try: the battle copy ticks, and both sides act every policy_step.
+func play_on(copy: BattleModel, players: Array, seconds: float) -> void:
 	var ticks_per_step := maxi(1, roundi(policy_step / rollout_dt))
-	var steps := maxi(1, roundi(seconds / policy_step))
-	for step in steps:
-		if copy.advance(rollout_dt, ticks_per_step) < ticks_per_step:
+	for step in maxi(0, roundi(seconds / policy_step)):
+		if copy.winner != -1 or copy.advance(rollout_dt, ticks_per_step) < ticks_per_step:
 			break
 		for player in players:
 			player.update(copy, policy_step)
-	return evaluate(copy)
 
 ## The position for this AI: what it has on the field (units and structures at their cost, scaled by health),
 ## its base and its bank, minus the same for the enemy. A decided battle outweighs everything.

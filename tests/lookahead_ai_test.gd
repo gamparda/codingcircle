@@ -42,6 +42,11 @@ func _init() -> void:
 		var affordable := float(model.resources[0]) >= model.unit_cost(0, String(kind)) and float(model.spawn_cooldowns[0].get(kind, 0.0)) <= 0.0
 		var useful: bool = float(BattleModel.UNIT_STATS[kind].damage) > 0.0 or ai.base.tactics._unit_score(String(kind), state) > ai.useless_score
 		check(ai.last_scores.has(String(kind)) == (affordable and useful), "%s is weighed exactly when it can be bought and is of use" % kind)
+	# The longer check goes on from the first tries: the same scores as trying those moves afresh that far.
+	var fresh_long = Lookahead.new(0, model.unit_decks[0], 7)
+	fresh_long.long_styles = ["weighted"] # not the first tries' setting written the same way: tried afresh
+	fresh_long.choose(model)
+	check(fresh_long.last_long_scores == ai.last_long_scores, "going on from the first tries scores as trying afresh: %s against %s" % [ai.last_long_scores, fresh_long.last_long_scores])
 	# A mage (kind "healer": it raises allies' attack speed, it heals no one) with no ally to buff is not tried.
 	var lone := battle()
 	lone.resources[0] = 150.0
