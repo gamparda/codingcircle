@@ -41,6 +41,7 @@ python tools/game_health.py --label P8 -- --mod.pressure=8
 | 상대 대기도 N초 뒤 진격한다고 보기(`enemy_hold_release`) | 2초: 첫 320판 0.564(59/32)였으나 새 시드 320판에서 0.512(39/48). 우연이었음 |
 | 점령한 땅 항목(`pressure_seconds` 5~20): 끝난 위치의 압박이 N초 더 간다고 쳐서 평가 | 크게 나빠짐(나빠진 판이 23~33판 더 많음) |
 | v2에서 다시: long_horizon 16 / 32, horizon 6 (새 시드 320판) | 0.522(47/53), 0.503(41/53), 0.487(47/64). 지금 값(8 / 24)이 맞음 |
+| 대기·진격 명령에만 다른 여유 폭(0 / 10 / 20, 기본은 다른 수와 같은 5) | 0.516(15/23), 0.494(17/32), 0.500(27/40). 차이 없거나 나빠짐 |
 | base_weight 1.5 / 3, margin 2.5 / 7.5, horizon 10, long_horizon 32, extra_spots, repeats 2, shortlist 2, pressure_weight ±0.3 | 차이 없거나 나빠짐 |
 
 - 리플레이에는 전략가 버전(`ai.v`, 없으면 1)이 기록되고, 재생과 서버 확인, 캠페인 단계 강도가 그 버전을 따릅니다. 설정을 바꿀 때는 `LookaheadAI.STRATEGIST_VERSION`을 올리고 `CAMPAIGN_STRENGTH`에 그 버전의 값을 넣습니다.
