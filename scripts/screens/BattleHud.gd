@@ -10,6 +10,7 @@ const HpBar = preload("res://scripts/ui/HpBar.gd")
 const ToastLabel = preload("res://scripts/ui/ToastLabel.gd")
 const StructureLifetime = preload("res://scripts/ui/StructureLifetime.gd")
 const RecordedBattleSpeed = preload("res://scripts/screens/RecordedBattleSpeed.gd")
+const LookaheadAI = preload("res://scripts/LookaheadAI.gd")
 
 static func _build_battle_screen(main) -> void:
 	main.replay_recording_error = ""
@@ -53,7 +54,7 @@ static func _build_battle_screen(main) -> void:
 	timer_inner.add_child(main.timer_label)
 	var mode_label := Label.new()
 	mode_label.name = "BattleModeLabel"
-	mode_label.text = Localization.text("원정") if main.local_ai_mode and not main.expedition_run.is_empty() else Localization.text("무한 방어") if main.local_ai_mode and not main.endless_run.is_empty() else Localization.text("드래프트 대전") if main.local_ai_mode and not main.draft_context.is_empty() else Localization.text("고스트 대전") if main.local_ai_mode and String(main.ghost_context.get("mode", "")) == "ghost" else (Localization.text("되감기 실험") if main.local_ai_mode and String(main.ghost_context.get("mode", "")) == "branch" else "AI 단계 %02d" % main.current_ai_stage) if main.local_ai_mode else ("관전 중" if main.network.client_is_spectator else "온라인 대전")
+	mode_label.text = Localization.text("원정") if main.local_ai_mode and not main.expedition_run.is_empty() else Localization.text("무한 방어") if main.local_ai_mode and not main.endless_run.is_empty() else Localization.text("드래프트 대전") if main.local_ai_mode and not main.draft_context.is_empty() else Localization.text("고스트 대전") if main.local_ai_mode and String(main.ghost_context.get("mode", "")) == "ghost" else (Localization.text("되감기 실험") if main.local_ai_mode and String(main.ghost_context.get("mode", "")) == "branch" else ("전략가 AI %02d" % main.current_ai_stage if main.local_ai is LookaheadAI else "AI 단계 %02d" % main.current_ai_stage)) if main.local_ai_mode else ("관전 중" if main.network.client_is_spectator else "온라인 대전")
 	mode_label.position = Vector2(0, 39)
 	mode_label.size = Vector2(220, 18)
 	mode_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

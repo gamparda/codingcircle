@@ -4,6 +4,9 @@ var speed := 1.0
 var unlimited := false
 var enemy_units: Array = []
 var enemy_structures: Array = []
+## The opponent: "server" (the stage's ServerAI, with its stat and income bonuses) or "strategist" (LookaheadAI:
+## reads ahead, no bonuses, the same growth as the player).
+var opponent := "server"
 const SPEEDS := [0.5,1.0,2.0,4.0]
 func cycle_speed() -> void:
 	speed = SPEEDS[(SPEEDS.find(speed)+1)%SPEEDS.size()]
@@ -16,7 +19,7 @@ func reset_battle_state() -> void:
 	paused = false
 func refill(model: BattleModel, side: int) -> void:
 	if unlimited and model.winner==-1: model.resources[side] = model.resource_capacity(side)
-func advance(model: BattleModel, ai: ServerAI, delta: float, side: int) -> void:
+func advance(model: BattleModel, ai, delta: float, side: int) -> void:
 	if paused or model.winner!=-1: return
 	var remaining := clampf(delta,0.0,0.25)*speed
 	while remaining>0.00001 and model.winner==-1:

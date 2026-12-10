@@ -152,6 +152,13 @@ var _pending := {}
 var decisions := 0
 var decision_usec_total := 0
 
+## As the in-game opponent ("전략가"): thinks on a worker thread and acts 0.2 seconds (6 ticks at 30 Hz)
+## after the moment it looked at, and gives hold/advance orders.
+func as_strategist() -> void:
+	act_delay = 6
+	threaded = true
+	use_stance = true
+
 func _init(ai_side: int, unit_deck: Array, ai_seed: int = 1) -> void:
 	side = ai_side
 	deck = unit_deck.duplicate()

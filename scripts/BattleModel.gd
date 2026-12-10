@@ -310,6 +310,8 @@ func set_stance(side: int, hold: bool, x: float = NAN) -> bool:
 	holding[side] = hold
 	formation[side] = hold
 	advance_limit[side] = float(hold_lines[side]) if hold else (FIELD_RIGHT if side == 0 else FIELD_LEFT)
+	if command_listener.is_valid():
+		command_listener.call(side, "stance", "hold" if hold else "advance", float(hold_lines[side]))
 	return true
 
 ## Endless defense moves its defenders itself (WaveDirector), so orders are for head-to-head battles only.
@@ -459,7 +461,18 @@ func configure_deck(side: int, selected_units: Array, selected_structures: Array
 	structure_decks[side] = selected_structures.duplicate()
 	return true
 
+## Told of every command that went through (side, "spawn"|"place"|"stance", kind, x), e.g. to record an AI's
+## moves in a replay. Copies (clone()) never have one.
+var command_listener := Callable()
+
 func spawn_unit(side: int, kind: String) -> bool:
+	if not _spawn_unit(side, kind):
+		return false
+	if command_listener.is_valid():
+		command_listener.call(side, "spawn", kind, 0.0)
+	return true
+
+func _spawn_unit(side: int, kind: String) -> bool:
 	if winner != -1 or side < 0 or side > 1 or side_full(side) or not UNIT_STATS.has(kind) or not unit_decks[side].has(kind) or banned[side].has(kind):
 		return false
 	if field_limit(kind) > 0 and (_core.fielded(side, kind) if _core != null else _fielded(units, side, kind)) >= field_limit(kind) and not cheats[side].has("no_cap"):
@@ -770,6 +783,13 @@ func structure_placement_error(side: int, kind: String, x: float) -> String:
 	return ""
 
 func place_structure(side: int, kind: String, x: float) -> bool:
+	if not _place_structure(side, kind, x):
+		return false
+	if command_listener.is_valid():
+		command_listener.call(side, "place", kind, x)
+	return true
+
+func _place_structure(side: int, kind: String, x: float) -> bool:
 	if not structure_placement_error(side, kind, x).is_empty():
 		return false
 	if is_spell(kind):
@@ -801,7 +821,7 @@ func clone() -> BattleModel:
 	var copy := BattleModel.new(false)
 	if _state_fields.is_empty():
 		for property in get_property_list():
-			if property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and not property.name in ["units", "_units_store", "_core"]:
+			if property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and not property.name in ["units", "_units_store", "_core", "command_listener"]:
 				_state_fields.append(property.name)
 	for field in _state_fields:
 		# Combat events not yet drained belong to the battle being shown, not to a copy played on: it starts with
