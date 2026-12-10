@@ -46,6 +46,11 @@ func lookahead(side: int, deck: Array, seed_value: int, prefix: String):
 				TYPE_PACKED_FLOAT64_ARRAY: ai.set(setting, PackedFloat64Array(Array(text.split(",")).map(func(v): return float(v)))) # --ai.weights=0.1,0.2,...
 				TYPE_STRING: ai.set(setting, text)
 				TYPE_ARRAY: ai.set(setting, Array(text.split(","))) # --ai.opponent_styles=weighted,cycle
+				TYPE_DICTIONARY: # --ai.unit_weights=shield:1.2,archer:0.8
+					var values := {}
+					for entry in text.split(",", false):
+						values[entry.get_slice(":", 0)] = float(entry.get_slice(":", 1))
+					ai.set(setting, values)
 				_: ai.set(setting, float(text))
 	return ai
 

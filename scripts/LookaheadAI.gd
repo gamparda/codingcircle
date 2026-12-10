@@ -62,6 +62,11 @@ var use_stance := false
 var hold_release := 0.0
 ## The same for the enemy's army: held now, it is assumed to advance this many seconds into each try.
 var enemy_hold_release := 0.0
+## Unit weights (kind: weight, 1 for a kind left out) for the AutoPlayer that plays on for our own side in the
+## tries, and makes the "auto" move, instead of its seeded random ones; `enemy_unit_weights` the same for the
+## enemy in the tries. Empty: the seeded ones. (tools/evolve_policy.py evolves them.)
+var unit_weights := {}
+var enemy_unit_weights := {}
 ## More places tried for structures: the middle of its zone and the back of it, besides the spots near the
 ## fighting.
 var extra_spots := false
@@ -173,6 +178,7 @@ var check_at := {}
 var check_failed := false
 var checks_done := 0
 var _decision_index := 0
+var _weighted := false
 
 ## As the in-game opponent ("전략가"): thinks on a worker thread and acts 0.2 seconds (6 ticks at 30 Hz)
 ## after the moment it looked at, and gives hold/advance orders.
@@ -237,6 +243,11 @@ func update(model: BattleModel, delta: float) -> void:
 	if model.winner != -1:
 		finish_thinking()
 		return
+	if not unit_weights.is_empty() and not _weighted:
+		# Our own "auto" moves use the given weights too (set after construction, so applied here once).
+		_weighted = true
+		for kind in base.weights:
+			base.weights[kind] = float(unit_weights.get(kind, 1.0))
 	base.build_timer -= delta
 	timer -= delta
 	if not _pending.is_empty():
@@ -483,6 +494,9 @@ func copy_player(player: AutoPlayer) -> AutoPlayer:
 	copy.timer = player.timer
 	copy.build_timer = player.build_timer
 	copy.cursor = player.cursor
+	if not unit_weights.is_empty():
+		for kind in copy.weights:
+			copy.weights[kind] = float(unit_weights.get(kind, 1.0))
 	return copy
 
 ## How good `move` turns out: tried against each of opponent_styles, blended (opponent_blend).
@@ -572,6 +586,9 @@ func try_against(model: BattleModel, move: Dictionary, style: String, seconds: f
 			trails.append({"copy": copy, "players": players, "release_at": release_at})
 		return evaluate(copy)
 	var enemy := AutoPlayer.new(1 - side, "weighted" if style == "neutral" else style, enemy_seed, copy.unit_decks[1 - side])
+	if not enemy_unit_weights.is_empty():
+		for kind in enemy.weights:
+			enemy.weights[kind] = float(enemy_unit_weights.get(kind, 1.0))
 	if style == "neutral":
 		# The weighted policy with no seeded leanings: every card at weight 1 (an average AutoPlayer).
 		for kind in enemy.weights:
