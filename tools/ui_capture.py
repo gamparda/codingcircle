@@ -118,17 +118,23 @@ def main() -> int:
     args = parser.parse_args()
     godot = find_godot()
     data = user_data_dir()
-    with tempfile.TemporaryDirectory() as temp:
-        snapshot = pathlib.Path(temp) / "userdata"
-        if data.exists():
-            shutil.copytree(data, snapshot)
-        try:
-            ok = capture(godot, args.out.resolve(), [part for part in args.only.split(",") if part], args.desk, args.visible)
-        finally:
+    # The copy is kept outside the system temp folder and removed only once the user data is back in place:
+    # another Godot process (a test or tool still running) can hold a file such as logs/godot.log open, so
+    # the folder may not delete cleanly, and losing the copy then would lose the player's progress.
+    backup = data.parent / (data.name + " (ui_capture backup)")
+    if backup.exists():
+        print("an earlier backup was never restored; put it back first: " + str(backup))
+        return 1
+    if data.exists():
+        shutil.copytree(data, backup)
+    try:
+        ok = capture(godot, args.out.resolve(), [part for part in args.only.split(",") if part], args.desk, args.visible)
+    finally:
+        if backup.exists():
             shutil.rmtree(data, ignore_errors=True)
-            if snapshot.exists():
-                shutil.copytree(snapshot, data)
-            print("user data restored: " + str(data))
+            shutil.copytree(backup, data, dirs_exist_ok=True)
+            shutil.rmtree(backup)
+        print("user data restored: " + str(data))
     if args.compare:
         print("%d comparison sheets in %s" % (compare(args.compare.resolve(), args.out.resolve()), args.out / "compare"))
     return 0 if ok else 1

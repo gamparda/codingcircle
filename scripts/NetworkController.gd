@@ -708,6 +708,22 @@ func request_place_structure(kind: String, x: float) -> void:
 		error = Localization.text("구조물을 설치하지 못했습니다.")
 	receive_structure_placement_result.rpc_id(sender, success, error)
 
+## Orders the sender's army to hold at hold line x (kept in its own build zone) or to advance.
+@rpc("any_peer", "call_remote", "reliable")
+func request_stance(hold: bool, x: float) -> void:
+	if not server_mode:
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	if not can_process_request(sender) or not is_safe_position(x):
+		return
+	var match_id := registry.get_match_id(sender)
+	if not models.has(match_id) or _match_paused(match_id):
+		return
+	var side := registry.get_side(sender)
+	var model: BattleModel = models[match_id]
+	if model.set_stance(side, hold, x):
+		replays.on_stance(match_id, side, hold, float(model.hold_lines[side]))
+
 @rpc("any_peer", "call_remote", "reliable")
 func request_rematch() -> void:
 	if not server_mode:
@@ -741,6 +757,11 @@ func send_structure(kind: String, x: float) -> void:
 	if client_is_spectator: return
 	if multiplayer.has_multiplayer_peer():
 		request_place_structure.rpc_id(1, kind, x)
+
+func send_stance(hold: bool, x: float) -> void:
+	if client_is_spectator: return
+	if multiplayer.has_multiplayer_peer():
+		request_stance.rpc_id(1, hold, x)
 
 func send_rematch() -> void:
 	if client_is_spectator: return

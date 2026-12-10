@@ -22,6 +22,7 @@ namespace {
 // BattleModel.gd constants, handed over by configure() (BattleModel.native_constants()): a balance change in
 // the game data reaches the engine without an app update.
 double FIELD_LEFT = 0.0;
+double TERRITORY_PRESSURE = 0.0;
 double FIELD_RIGHT = 0.0;
 double MIN_ATTACK_INTERVAL = 0.0;
 double SUPPORT_INCREMENT = 0.0;
@@ -212,6 +213,8 @@ void battle_core_free_names() {
 	N = nullptr;
 }
 
+FieldConstants godot::FIELD;
+
 void BattleCore::_bind_methods() {
 	ClassDB::bind_static_method("BattleCore", D_METHOD("rules_hash"), &BattleCore::rules_hash);
 	ClassDB::bind_method(D_METHOD("configure", "unit_stats", "summon_stats", "structure_stats", "report_kinds", "constants"), &BattleCore::configure);
@@ -240,12 +243,19 @@ static double num(const Variant &value, double fallback = 0.0) {
 
 bool BattleCore::configure(const Dictionary &unit_stats, const Dictionary &summon_stats, const Dictionary &structure_stats_value, const Array &kinds_for_report, const Dictionary &constants) {
 	// Every constant the rules use must come in; a model that does not hand one over keeps GDScript.
-	const char *floats[] = {"FIELD_LEFT", "FIELD_RIGHT", "MIN_ATTACK_INTERVAL", "SUPPORT_INCREMENT", "SUPPORT_COOLDOWN", "SUPPORT_FOLLOW_DISTANCE", "CURSE_RADIUS", "CURSE_DURATION", "CURSE_SPEED_SCALE", "SUMMON_INTERVAL", "RAGE_HP_FRACTION", "RAGE_SPEED_MULTIPLIER", "KNOCKBACK_FRACTION", "KNOCKBACK_DISTANCE", "CASTLE_RANGE", "CASTLE_INTERVAL", "CASTLE_DAMAGE", "CASTLE_DESPERATION", "GUARD_SPOT", "FORMATION_MELEE", "MUSTER_INSET", "FORMATION_RANGED_MIN", "FORMATION_RANGED_MAX"};
-	double *float_targets[] = {&FIELD_LEFT, &FIELD_RIGHT, &MIN_ATTACK_INTERVAL, &SUPPORT_INCREMENT, &SUPPORT_COOLDOWN, &SUPPORT_FOLLOW_DISTANCE, &CURSE_RADIUS, &CURSE_DURATION, &CURSE_SPEED_SCALE, &SUMMON_INTERVAL, &RAGE_HP_FRACTION, &RAGE_SPEED_MULTIPLIER, &KNOCKBACK_FRACTION, &KNOCKBACK_DISTANCE, &CASTLE_RANGE, &CASTLE_INTERVAL, &CASTLE_DAMAGE, &CASTLE_DESPERATION, &GUARD_SPOT, &FORMATION_MELEE, &MUSTER_INSET, &FORMATION_RANGED_MIN, &FORMATION_RANGED_MAX};
+	const char *floats[] = {"FIELD_LEFT", "FIELD_RIGHT", "MIN_ATTACK_INTERVAL", "SUPPORT_INCREMENT", "SUPPORT_COOLDOWN", "SUPPORT_FOLLOW_DISTANCE", "CURSE_RADIUS", "CURSE_DURATION", "CURSE_SPEED_SCALE", "SUMMON_INTERVAL", "RAGE_HP_FRACTION", "RAGE_SPEED_MULTIPLIER", "KNOCKBACK_FRACTION", "KNOCKBACK_DISTANCE", "CASTLE_RANGE", "CASTLE_INTERVAL", "CASTLE_DAMAGE", "CASTLE_DESPERATION", "GUARD_SPOT", "FORMATION_MELEE", "MUSTER_INSET", "FORMATION_RANGED_MIN", "FORMATION_RANGED_MAX", "TERRITORY_PRESSURE"};
+	double *float_targets[] = {&FIELD_LEFT, &FIELD_RIGHT, &MIN_ATTACK_INTERVAL, &SUPPORT_INCREMENT, &SUPPORT_COOLDOWN, &SUPPORT_FOLLOW_DISTANCE, &CURSE_RADIUS, &CURSE_DURATION, &CURSE_SPEED_SCALE, &SUMMON_INTERVAL, &RAGE_HP_FRACTION, &RAGE_SPEED_MULTIPLIER, &KNOCKBACK_FRACTION, &KNOCKBACK_DISTANCE, &CASTLE_RANGE, &CASTLE_INTERVAL, &CASTLE_DAMAGE, &CASTLE_DESPERATION, &GUARD_SPOT, &FORMATION_MELEE, &MUSTER_INSET, &FORMATION_RANGED_MIN, &FORMATION_RANGED_MAX, &TERRITORY_PRESSURE};
 	for (size_t i = 0; i < sizeof(floats) / sizeof(floats[0]); i++) {
 		Variant value = constants.get(floats[i], Variant());
 		if (value.get_type() != Variant::FLOAT && value.get_type() != Variant::INT) return false;
 		*float_targets[i] = double(value);
+	}
+	const char *layout[] = {"BLUE_BUILD_MIN", "BLUE_BUILD_MAX", "RED_BUILD_MIN", "RED_BUILD_MAX", "BLUE_REAR_MAX", "RED_REAR_MIN"};
+	double *layout_targets[] = {&FIELD.blue_build_min, &FIELD.blue_build_max, &FIELD.red_build_min, &FIELD.red_build_max, &FIELD.blue_rear_max, &FIELD.red_rear_min};
+	for (size_t i = 0; i < sizeof(layout) / sizeof(layout[0]); i++) {
+		Variant value = constants.get(layout[i], Variant());
+		if (value.get_type() != Variant::FLOAT && value.get_type() != Variant::INT) return false;
+		*layout_targets[i] = double(value);
 	}
 	const char *ints[] = {"SUPPORT_MAX_STACKS", "MAX_SKELETONS_PER_NECROMANCER", "SIDE_UNIT_LIMIT", "MAX_FALLEN"};
 	int64_t *int_targets[] = {&SUPPORT_MAX_STACKS, &MAX_SKELETONS_PER_NECROMANCER, &SIDE_UNIT_LIMIT, &MAX_FALLEN};
@@ -254,6 +264,9 @@ bool BattleCore::configure(const Dictionary &unit_stats, const Dictionary &summo
 		if (value.get_type() != Variant::INT) return false;
 		*int_targets[i] = int64_t(value);
 	}
+	FIELD.field_left = FIELD_LEFT;
+	FIELD.field_right = FIELD_RIGHT;
+	FIELD.support_max_stacks = SUPPORT_MAX_STACKS;
 	kinds.clear();
 	kind_index.clear();
 	structure_stats = structure_stats_value;
@@ -1911,10 +1924,12 @@ void Tick::run() {
 	}
 	for (auto &move : pending_moves) U()[move.first].x = move.second;
 	for (auto &jump : pending_blinks) blink(jump.first, jump.second);
-	// Territory pressure (the "pressure" modifier, damage per second): while a side's foremost unit is past the
-	// middle of the field, the enemy base wears down, at the full rate with that unit at the enemy's edge.
-	for (int side = 0; side < 2; side++) {
-		double pressure = double(modifier(side, "pressure", 0.0));
+	// Territory pressure (TERRITORY_PRESSURE, or the "pressure" modifier, damage per second): while a side's
+	// foremost unit is past the middle of the field, the enemy base wears down, at the full rate with that unit
+	// at the enemy's edge. Endless defense (a side with a shelter) has none.
+	bool sheltered = double(shelter[0]) > 0.0 || double(shelter[1]) > 0.0;
+	for (int side = 0; side < 2 && !sheltered; side++) {
+		double pressure = double(modifier(side, "pressure", TERRITORY_PRESSURE));
 		int front = fronts[side];
 		if (pressure <= 0.0 || front < 0 || front >= int(U().size()) || U()[front].hp <= 0.0) continue;
 		double progress = (U()[front].x - FIELD_LEFT) / (FIELD_RIGHT - FIELD_LEFT);

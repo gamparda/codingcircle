@@ -49,6 +49,10 @@ class Recorder extends RefCounted:
 	func on_place(side: int, kind: String, x: float) -> void:
 		_command({"t": ticks, "s": side, "c": "place", "k": kind, "x": x})
 
+	## An order to hold (at hold line x) or to advance (BattleModel.set_stance).
+	func on_stance(side: int, hold: bool, x: float) -> void:
+		_command({"t": ticks, "s": side, "c": "stance", "k": "hold" if hold else "advance", "x": x})
+
 	func _command(entry: Dictionary) -> void:
 		if finished or recording_failed:
 			return
@@ -154,6 +158,9 @@ static func valid(replay: Variant) -> bool:
 			"place":
 				if not BattleModel.STRUCTURE_STATS.has(entry.k) or not _is_number(entry.get("x")):
 					return false
+			"stance":
+				if not String(entry.k) in ["hold", "advance"] or not _is_number(entry.get("x")):
+					return false
 			_:
 				return false
 	var ai = replay.get("ai", {})
@@ -213,10 +220,10 @@ class Player extends RefCounted:
 		var commands: Array = replay.commands
 		while cursor < commands.size() and int(commands[cursor].t) <= ticks:
 			var entry: Dictionary = commands[cursor]
-			if String(entry.c) == "spawn":
-				model.spawn_unit(int(entry.s), String(entry.k))
-			else:
-				model.place_structure(int(entry.s), String(entry.k), float(entry.x))
+			match String(entry.c):
+				"spawn": model.spawn_unit(int(entry.s), String(entry.k))
+				"stance": model.set_stance(int(entry.s), String(entry.k) == "hold", float(entry.x))
+				_: model.place_structure(int(entry.s), String(entry.k), float(entry.x))
 			cursor += 1
 		var forced: Dictionary = replay.get("forced_end", {})
 		if not forced.is_empty() and ticks >= int(forced.t):

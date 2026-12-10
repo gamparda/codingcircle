@@ -265,6 +265,7 @@ static func _on_snapshot(main, data: Dictionary) -> void:
 		_reset_result(main)
 	main.current_snapshot = data
 	main.battle_view.set_snapshot(data)
+	preload("res://scripts/screens/BattleStance.gd").refresh(main, data)
 	_sample_battle_curve(main, data)
 	if main.ai_smoke_mode:
 		var has_human: bool = data.get("units", []).any(func(unit): return int(unit.side) == 0)
@@ -484,6 +485,7 @@ static func _handle_battle_hotkey(main, event: InputEventKey) -> bool:
 	if not event.pressed or event.echo or event.ctrl_pressed or event.alt_pressed or event.meta_pressed or not main._battle_purchase_block_reason().is_empty() or main._battle_text_has_focus() or is_instance_valid(main.stats_overlay) or is_instance_valid(main.report_overlay) or is_instance_valid(main.action_overlay): return false
 	var key := event.physical_keycode if event.physical_keycode!=0 else event.keycode
 	var codes: Array = main.save_data.settings.get("battle_keys",BattleBindings.DEFAULTS)
+	if preload("res://scripts/screens/BattleStance.gd").handle_key(main, key, codes): return true
 	var index := codes.find(key)
 	if index<0 or index>=main.purchase_buttons.size(): return false
 	var button: Button = main.purchase_buttons[index]

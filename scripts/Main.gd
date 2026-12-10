@@ -85,6 +85,7 @@ var cheat_flags: Dictionary = {}
 ## Both sides' cosmetics in the current online battle (MetaFlow), [] when none arrived.
 var match_looks: Array = []
 var practice_pause_button: Button
+var stance_button: Button # hold/advance order (BattleStance)
 var practice_speed_button: Button
 ## Speed of recorded offline battles (RecordedBattleSpeed); kept for the session.
 var recorded_speed := 1.0

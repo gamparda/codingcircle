@@ -124,6 +124,25 @@ private:
 public:
 	void sync_in();
 	void sync_out();
+
+	// For the native AI players (ai_players.cpp), which read the field directly instead of through dictionaries.
+	const std::vector<Unit> &current_units() { sync_in(); return units; }
+	const KindInfo &kind_info(int k) const { return kinds[k]; }
+	// A unit kind's index, or -1 (unlike kind_of, never adds an entry, so it is safe on any thread).
+	int known_kind(const String &name) const {
+		Variant found = kind_index.get(name, Variant());
+		return found.get_type() == Variant::NIL ? -1 : int(int64_t(found));
+	}
+	const Dictionary &structure_table() const { return structure_stats; }
 };
+
+// Layout constants the AI players need (BattleModel.native_constants), set by BattleCore::configure.
+struct FieldConstants {
+	double field_left = 0.0, field_right = 0.0;
+	double blue_build_min = 0.0, blue_build_max = 0.0, red_build_min = 0.0, red_build_max = 0.0;
+	double blue_rear_max = 0.0, red_rear_min = 0.0;
+	int64_t support_max_stacks = 0;
+};
+extern FieldConstants FIELD;
 
 } // namespace godot

@@ -109,8 +109,9 @@ static func snapshot_for(data: Dictionary, side: int) -> Dictionary:
 	return view
 
 static func is_valid_snapshot(data: Dictionary) -> bool:
-	if not _has_required_optional_keys(data, ["resources", "base_hp", "units", "structures", "winner", "elapsed"], ["curses", "base_max_hp", "spawn_cooldowns", "battle_report", "network", "spells", "spell_cooldowns", "spell_uses", "banned"]):
+	if not _has_required_optional_keys(data, ["resources", "base_hp", "units", "structures", "winner", "elapsed"], ["curses", "base_max_hp", "spawn_cooldowns", "battle_report", "network", "spells", "spell_cooldowns", "spell_uses", "banned", "stance"]):
 		return false
+	if data.has("stance") and not valid_stance(data.stance): return false
 	if data.has("network") and not valid_recovery_state(data.network): return false
 	if data.has("battle_report") and (int(data.get("winner",-1)) == -1 or not preload("res://scripts/BattleReport.gd").valid(data.battle_report)): return false
 	if data.has("spawn_cooldowns"):
@@ -218,6 +219,16 @@ static func is_valid_snapshot(data: Dictionary) -> bool:
 	if not winner is int or int(winner) < -1 or int(winner) > 2:
 		return false
 	return _is_finite_number(data.elapsed) and float(data.elapsed) >= 0.0
+
+## A snapshot's "stance": each side's order and hold line (BattleModel.set_stance), the line in its own build zone.
+static func valid_stance(value) -> bool:
+	if not value is Array or value.size() != 2:
+		return false
+	for side in 2:
+		var entry = value[side]
+		if not entry is Dictionary or entry.size() != 2 or not entry.get("hold") is bool or not _number_in_range(entry.get("x"), float(BattleModel.stance_bounds(side)[0]), float(BattleModel.stance_bounds(side)[1])):
+			return false
+	return true
 
 static func _has_required_optional_keys(value: Dictionary, required: Array, optional: Array) -> bool:
 	for key in required:

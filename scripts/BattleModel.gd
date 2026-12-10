@@ -139,15 +139,20 @@ var overtime_start := 0.0
 var overtime_step := 30.0
 var overtime_income := 0.0
 var overtime_capacity := 0.0
-## Each side's stance: holding (its army waits in formation at hold_line()) or advancing (the default).
+## Each side's stance: holding (its army waits in formation at hold_lines[side]) or advancing (the default).
 var holding: Array = [false, false]
-## How far into its own build zone the hold line is (0: its back edge, 1: its front edge).
-var hold_depth := 0.5
+## Where each side's army holds: the middle of its build zone until the player drags the line elsewhere.
+var hold_lines: Array = [hold_line(0), hold_line(1)]
 const FORMATION_MELEE := 35.0
 ## Mustering units wait this far inside the spawn zone's edge.
 const MUSTER_INSET := 10.0
 const FORMATION_RANGED_MIN := 60.0
 const FORMATION_RANGED_MAX := 160.0
+## Territory pressure: while a side's foremost unit is past the middle of the field, the enemy base loses up
+## to this much health a second (the full rate with that unit at the enemy's edge), so pushing the front line
+## pays off even against a defense that cannot be broken outright. Not in endless defense. The "pressure"
+## modifier replaces it for one side.
+const TERRITORY_PRESSURE := 10.0
 ## The battle rules live only in the native engine (native/src, class BattleCore). A library is used only when
 ## it was built from the engine source this game data expects: its rules_hash() equals BattleRulesHash.HASH (a
 ## hash of that source, tools/update_rules_hash.py). Rule changes ship as a new library the updater downloads
@@ -237,6 +242,13 @@ static func native_constants() -> Dictionary:
 		"MUSTER_INSET": MUSTER_INSET,
 		"FORMATION_RANGED_MIN": FORMATION_RANGED_MIN,
 		"FORMATION_RANGED_MAX": FORMATION_RANGED_MAX,
+		"TERRITORY_PRESSURE": TERRITORY_PRESSURE,
+		"BLUE_BUILD_MIN": BLUE_BUILD_MIN,
+		"BLUE_BUILD_MAX": BLUE_BUILD_MAX,
+		"RED_BUILD_MIN": RED_BUILD_MIN,
+		"RED_BUILD_MAX": RED_BUILD_MAX,
+		"BLUE_REAR_MAX": BLUE_REAR_MAX,
+		"RED_REAR_MIN": RED_REAR_MIN,
 		"SUPPORT_MAX_STACKS": SUPPORT_MAX_STACKS,
 		"MAX_SKELETONS_PER_NECROMANCER": MAX_SKELETONS_PER_NECROMANCER,
 		"SIDE_UNIT_LIMIT": SIDE_UNIT_LIMIT,
@@ -285,16 +297,33 @@ func resource_income(side: int) -> float:
 	var income := (RESOURCE_RATE + clampi(int(campaign_levels[side]), 0, 8) * CAMPAIGN_INCOME_STEP) + float(modifiers[side].get("income", 0.0))
 	return income if overtime_start <= 0.0 else income * (1.0 + overtime_income * overtime_steps())
 
-## Orders `side`'s army to hold (wait in formation at hold_line(), fighting what comes in reach) or to advance.
-func set_stance(side: int, hold: bool) -> void:
-	if side < 0 or side > 1:
-		return
+## Orders `side`'s army to hold or to advance. Holding, its units walk to the hold line (to `x` when given,
+## kept inside its own build zone; otherwise where the line was last) and wait there in formation, tanks in
+## front and ranged behind, fighting whatever comes in reach without chasing past it. Endless defense steers
+## its defenders itself, so a side with a shelter-less enemy wave cannot be ordered.
+func set_stance(side: int, hold: bool, x: float = NAN) -> bool:
+	if side < 0 or side > 1 or winner != -1 or not stance_allowed():
+		return false
+	if hold and is_finite(x):
+		var bounds := stance_bounds(side)
+		hold_lines[side] = clampf(x, bounds[0], bounds[1])
 	holding[side] = hold
 	formation[side] = hold
-	advance_limit[side] = hold_line(side) if hold else (FIELD_RIGHT if side == 0 else FIELD_LEFT)
+	advance_limit[side] = float(hold_lines[side]) if hold else (FIELD_RIGHT if side == 0 else FIELD_LEFT)
+	return true
 
-func hold_line(side: int) -> float:
-	return BLUE_BUILD_MIN + (BLUE_BUILD_MAX - BLUE_BUILD_MIN) * hold_depth if side == 0 else RED_BUILD_MAX - (RED_BUILD_MAX - RED_BUILD_MIN) * hold_depth
+## Endless defense moves its defenders itself (WaveDirector), so orders are for head-to-head battles only.
+func stance_allowed() -> bool:
+	return float(shelter[0]) <= 0.0 and float(shelter[1]) <= 0.0
+
+## Where a side may put its hold line: its own build zone.
+static func stance_bounds(side: int) -> Array:
+	return [BLUE_BUILD_MIN, BLUE_BUILD_MAX] if side == 0 else [RED_BUILD_MIN, RED_BUILD_MAX]
+
+## The default hold line: the middle of a side's build zone.
+static func hold_line(side: int) -> float:
+	var bounds := stance_bounds(side)
+	return (float(bounds[0]) + float(bounds[1])) * 0.5
 
 ## How many overtime steps have begun (0 before overtime_start, or with escalation off).
 func overtime_steps() -> int:
@@ -407,6 +436,10 @@ func reset() -> void:
 	next_cast_id = 1
 	banned = [[], []]
 	battle_report = [Report.empty_side(),Report.empty_side()]
+	if stance_allowed():
+		for side in 2:
+			hold_lines[side] = hold_line(side)
+			set_stance(side, false)
 
 static func _valid_deck(values: Array, allowed: Dictionary, sizes: Array = [DECK_SIZE]) -> bool:
 	if not sizes.has(values.size()):
@@ -771,6 +804,10 @@ func clone() -> BattleModel:
 			if property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and not property.name in ["units", "_units_store", "_core"]:
 				_state_fields.append(property.name)
 	for field in _state_fields:
+		# Combat events not yet drained belong to the battle being shown, not to a copy played on: it starts with
+		# none (copying a long undrained list was most of the cost of a copy).
+		if field == "combat_events":
+			continue
 		var value = get(field)
 		copy.set(field, value.duplicate(true) if value is Array or value is Dictionary else value)
 	if _core != null:
@@ -968,12 +1005,17 @@ func unit_attack_damage(unit: Dictionary) -> float:
 	return damage
 
 ## trait_value() cached per kind and key (unit data never changes during a battle).
+## Battles copied for an AI's look-ahead run on worker threads too, hence the lock.
 static var _trait_cache: Dictionary = {}
+static var _trait_lock := Mutex.new()
 static func _kind_trait(kind: String, key: String, fallback):
 	var cache_key := kind + "|" + key
+	_trait_lock.lock()
 	if not _trait_cache.has(cache_key):
 		_trait_cache[cache_key] = trait_value(kind, key, fallback)
-	return _trait_cache[cache_key]
+	var value = _trait_cache[cache_key]
+	_trait_lock.unlock()
+	return value
 
 ## For display: the attack-speed factor an enemy curse puts on a spot (the engine decides in battle).
 func curse_speed_scale(side: int, x: float) -> float:
@@ -1011,6 +1053,8 @@ func snapshot() -> Dictionary:
 		"spawn_cooldowns":spawn_cooldowns.duplicate(true), "spells": spell_casts.duplicate(true), "spell_cooldowns": spell_cooldowns.duplicate(true), "spell_uses": spell_uses.duplicate(true)}
 	if not banned[0].is_empty() or not banned[1].is_empty(): data["banned"] = banned.duplicate(true)
 	if float(shelter[0]) > 0.0 or float(shelter[1]) > 0.0: data["shelter"] = shelter.duplicate()
+	# Each side's order and hold line: the field is public, so both players see where the other army waits.
+	if bool(holding[0]) or bool(holding[1]): data["stance"] = [{"hold": bool(holding[0]), "x": float(hold_lines[0])}, {"hold": bool(holding[1]), "x": float(hold_lines[1])}]
 	# Per-unit report is authoritative but sent only after the result, not at every live tick.
 	if winner != -1: data["battle_report"] = battle_report.duplicate(true)
 	return data

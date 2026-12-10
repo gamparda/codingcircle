@@ -138,6 +138,17 @@ var last_scores := {}
 var last_long_scores := {}
 var last_move := {}
 var last_decision_usec := 0
+## Thinking ahead of acting: a decision looks at the battle as it is at its tick and its move is made
+## act_delay ticks (update() calls) later, the same whether it was worked out at once or on a worker thread.
+## With threaded, the look-ahead runs on WorkerThreadPool while the battle goes on, so a game never stalls
+## for it; it waits only if the thread has not finished by the time the move is due. Kept below decide_every.
+var act_delay := 0
+## Tries play on with the native copies of AutoPlayer and ServerAI (native/src/ai_players.cpp), which play the
+## same moves several times faster; off, or without them in the engine, the GDScript ones.
+var native_players := true
+var threaded := false
+## The decision in flight: {"left": ticks until it is made, "task": WorkerThreadPool id or -1, "thinker": ..}.
+var _pending := {}
 var decisions := 0
 var decision_usec_total := 0
 
@@ -149,23 +160,78 @@ func _init(ai_side: int, unit_deck: Array, ai_seed: int = 1) -> void:
 
 func update(model: BattleModel, delta: float) -> void:
 	if model.winner != -1:
+		finish_thinking()
 		return
 	base.build_timer -= delta
 	timer -= delta
-	if timer > 0.0:
+	if not _pending.is_empty():
+		_pending.left = int(_pending.left) - 1
+		if int(_pending.left) <= 0:
+			apply(model, finish_thinking(), base)
+	if timer > 0.0 or not _pending.is_empty():
 		return
 	timer = decide_every
-	var started := Time.get_ticks_usec()
 	if opponent_styles.has("model"):
 		if opponent_model == null:
 			opponent_model = OpponentModel.new(side)
 		opponent_model.observe(model)
-	var move := choose(model)
+	if act_delay <= 0:
+		var started := Time.get_ticks_usec()
+		var move := choose(model)
+		_record(move, Time.get_ticks_usec() - started)
+		apply(model, move, base)
+		return
+	# The thinker works on copies made now, so nothing the battle does meanwhile changes its answer.
+	var thinker := thinker_copy()
+	var position := model.clone()
+	_pending = {"left": act_delay, "task": -1, "thinker": thinker, "position": position}
+	if threaded:
+		_pending.task = WorkerThreadPool.add_task(thinker._think.bind(position))
+	else:
+		thinker._think(position)
+
+## Waits for the decision in flight (if any) and returns its move ({} with none), leaving nothing pending.
+func finish_thinking() -> Dictionary:
+	if _pending.is_empty():
+		return {}
+	if int(_pending.task) >= 0:
+		WorkerThreadPool.wait_for_task_completion(int(_pending.task))
+	var thinker: LookaheadAI = _pending.thinker
+	_pending = {}
+	last_scores = thinker.last_scores
+	last_long_scores = thinker.last_long_scores
+	_record(thinker.last_move, thinker.last_decision_usec)
+	return thinker.last_move
+
+## A battle left mid-thought: the worker thread still uses the thinker and its copy, so wait for it.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and not _pending.is_empty() and int(_pending.task) >= 0:
+		WorkerThreadPool.wait_for_task_completion(int(_pending.task))
+
+func _record(move: Dictionary, usec: int) -> void:
 	last_move = move
-	last_decision_usec = Time.get_ticks_usec() - started
+	last_decision_usec = usec
 	decisions += 1
-	decision_usec_total += last_decision_usec
-	apply(model, move, base)
+	decision_usec_total += usec
+
+## The decision itself, as a thinker (thinker_copy()) works it out: on its own copies only.
+func _think(position: BattleModel) -> void:
+	var started := Time.get_ticks_usec()
+	last_move = choose(position)
+	last_decision_usec = Time.get_ticks_usec() - started
+
+## A LookaheadAI with these settings and a copy of our AutoPlayer, sharing the opponent model (read only
+## until the next decision).
+func thinker_copy() -> LookaheadAI:
+	var thinker: LookaheadAI = get_script().new(side, deck, seed_value)
+	for property in get_property_list():
+		if not property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE or property.name in ["base", "_pending", "opponent_model", "last_scores", "last_long_scores", "last_move"]:
+			continue
+		var value = get(property.name)
+		thinker.set(property.name, value.duplicate(true) if value is Array or value is Dictionary else value)
+	thinker.base = copy_player(base)
+	thinker.opponent_model = opponent_model
+	return thinker
 
 ## The move to make now: {"type": "auto"} (AutoPlayer's), {"type": "wait"}, or {"type": "unit"|"structure",
 ## "kind": .., "x": ..}.
@@ -287,7 +353,8 @@ func apply(model: BattleModel, move: Dictionary, player: AutoPlayer) -> bool:
 		"structure":
 			return model.place_structure(side, String(move.kind), float(move.x))
 		"hold", "advance":
-			model.set_stance(side, move.type == "hold")
+			if not model.set_stance(side, move.type == "hold"):
+				return false
 		"auto":
 			player.timer = 0.0
 			player.update(model, 0.0)
@@ -380,6 +447,7 @@ func try_against(model: BattleModel, move: Dictionary, style: String, seconds: f
 	if style.begins_with("server"):
 		players[1 - side] = OpponentModel.make(style, 1 - side)
 		own.timer = decide_every
+		players = nativized(players)
 		play_on(copy, players, seconds)
 		if trails != null:
 			trails.append({"copy": copy, "players": players})
@@ -392,10 +460,35 @@ func try_against(model: BattleModel, move: Dictionary, style: String, seconds: f
 	players[1 - side] = enemy
 	# Our own side does not act again until its next decision would come.
 	own.timer = decide_every
+	players = nativized(players)
 	play_on(copy, players, seconds)
 	if trails != null:
 		trails.append({"copy": copy, "players": players})
 	return evaluate(copy)
+
+## `players` with each plain AutoPlayer and ServerAI (also one a Saver plays for) swapped for its native copy.
+func nativized(players: Array) -> Array:
+	if not native_players or not ClassDB.class_exists("NativeAutoPlayer"):
+		return players
+	var result := players.duplicate()
+	for index in result.size():
+		var player = result[index]
+		if player is Saver:
+			player.player = _native_copy(player.player)
+		else:
+			result[index] = _native_copy(player)
+	return result
+
+static func _native_copy(player):
+	if player is RefCounted and player.get_script() == AutoPlayer:
+		var copy = ClassDB.instantiate("NativeAutoPlayer")
+		copy.copy_from(player)
+		return copy
+	if player is ServerAI:
+		var copy = ClassDB.instantiate("NativeServerAI")
+		copy.copy_from(player)
+		return copy
+	return player
 
 ## `seconds` more of a try: the battle copy ticks, and both sides act every policy_step.
 func play_on(copy: BattleModel, players: Array, seconds: float) -> void:

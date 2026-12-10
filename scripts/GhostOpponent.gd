@@ -44,6 +44,9 @@ func update(model: BattleModel, _delta: float) -> void:
 		var entry: Dictionary = commands[cursor]
 		if String(entry.c) == "spawn":
 			model.spawn_unit(side, String(entry.k))
+		elif String(entry.c) == "stance":
+			var line := float(entry.x)
+			model.set_stance(side, String(entry.k) == "hold", BattleModel.WORLD_WIDTH - line if mirror else line)
 		else:
 			var x := float(entry.x)
 			model.place_structure(side, String(entry.k), BattleModel.WORLD_WIDTH - x if mirror else x)

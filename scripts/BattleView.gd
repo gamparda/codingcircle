@@ -4,9 +4,12 @@ extends Control
 const Localization = preload("res://scripts/Localization.gd")
 const StructureLifetime = preload("res://scripts/ui/StructureLifetime.gd")
 const StructureInspection = preload("res://scripts/ui/StructureInspection.gd")
+const StanceLine = preload("res://scripts/ui/StanceLine.gd")
 
 signal battlefield_clicked(world_x: float)
 signal build_touch_cancelled
+## The player dropped their army's hold line at world_x.
+signal stance_line_moved(world_x: float)
 signal rage_started(unit_id: int)
 
 const Motion = preload("res://scripts/BattleMotion.gd")
@@ -139,6 +142,9 @@ preload("res://assets/units/animations/necromancer/summon_0.png"), preload("res:
 var snapshot: Dictionary = {}
 var own_side := 0
 var structure_inspection := StructureInspection.new()
+var stance_line := StanceLine.new()
+## Whether the player may drag their hold line (battles where they give orders).
+var stance_enabled := false
 var selected_structure := "":
 	set(value):
 		if selected_structure == value: return
@@ -529,6 +535,9 @@ func _gui_input(event: InputEvent) -> void:
 	if not inspect_mode and (event is InputEventMouseMotion or event is InputEventMouseButton) and event.device == InputEvent.DEVICE_ID_EMULATION:
 		if is_inside_tree(): accept_event()
 		return
+	if stance_line.gui_input(self, event):
+		if is_inside_tree(): accept_event()
+		return
 	if structure_inspection.begin_gui_input(self, event):
 		if is_inside_tree(): accept_event()
 		return
@@ -594,6 +603,7 @@ func _draw() -> void:
 	var lane_y := size.y * 0.72
 	_draw_sky(lane_y)
 	_draw_ground(lane_y)
+	_draw_pressure(lane_y)
 	_draw_base(world_to_screen_x(BattleModel.FIELD_LEFT), lane_y, 0)
 	_draw_base(world_to_screen_x(BattleModel.FIELD_RIGHT), lane_y, 1)
 	var shelter = snapshot.get("shelter", [])
@@ -622,6 +632,7 @@ func _draw() -> void:
 	if show_battle_effects or show_damage_numbers:
 		_draw_combat_events(scale_x, lane_y)
 	_draw_structure_lifetimes(lane_y)
+	stance_line.draw(self, lane_y)
 
 	if finale_world_side >= 0:
 		_draw_finale(lane_y)
@@ -679,6 +690,33 @@ func _draw_ground(lane_y: float) -> void:
 	draw_line(Vector2(size.x * 0.5, lane_y + 6.0), Vector2(size.x * 0.5, size.y), Color(0.85, 0.88, 1.0, 0.10), 1.0)
 	_disc(Vector2(size.x * 0.5, lane_y + 12.0), 6.0, Color(0.5, 0.56, 0.78, 0.30))
 	_disc(Vector2(size.x * 0.5, lane_y + 12.0), 3.0, Color("#aab4d2"))
+
+## Territory pressure (BattleModel.TERRITORY_PRESSURE): ground taken past the middle glows in the taker's
+## colour, brighter the deeper it reaches, while the enemy base loses health for it.
+func _draw_pressure(lane_y: float) -> void:
+	var shelter = snapshot.get("shelter", [])
+	if shelter is Array and shelter.size() == 2 and (float(shelter[0]) > 0.0 or float(shelter[1]) > 0.0):
+		return
+	var middle := (BattleModel.FIELD_LEFT + BattleModel.FIELD_RIGHT) * 0.5
+	var half := (BattleModel.FIELD_RIGHT - BattleModel.FIELD_LEFT) * 0.5
+	var fronts := [-INF, INF]
+	for unit in snapshot.get("units", []):
+		if float(unit.get("hp", 0.0)) <= 0.0:
+			continue
+		var x := float(unit.x)
+		if int(unit.side) == 0: fronts[0] = maxf(float(fronts[0]), x)
+		else: fronts[1] = minf(float(fronts[1]), x)
+	var pulse := 0.75 + 0.25 * sin(animation_time * 4.0)
+	for world_side in 2:
+		var front := float(fronts[world_side])
+		var depth := (front - middle) / half if world_side == 0 else (middle - front) / half
+		if not is_finite(front) or depth <= 0.0:
+			continue
+		var color := BLUE if display_side(world_side) == 0 else RED
+		var a := world_to_screen_x(middle)
+		var b := world_to_screen_x(front)
+		draw_rect(Rect2(minf(a, b), lane_y + 2.0, absf(b - a), 14.0), Color(color, (0.10 + 0.22 * minf(depth, 1.0)) * pulse))
+		draw_line(Vector2(b, lane_y - 4.0), Vector2(b, lane_y + 20.0), Color(color, 0.7 * pulse), 2.0)
 
 func _draw_base(x: float, lane_y: float, world_side: int) -> void:
 	var side := display_side(world_side)

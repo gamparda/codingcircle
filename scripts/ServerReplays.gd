@@ -43,6 +43,10 @@ func on_place(match_id: int, side: int, kind: String, x: float) -> void:
 	if recorders.has(match_id):
 		recorders[match_id].on_place(side, kind, x)
 
+func on_stance(match_id: int, side: int, hold: bool, x: float) -> void:
+	if recorders.has(match_id):
+		recorders[match_id].on_stance(side, hold, x)
+
 ## Call whenever a match may have ended; saves exactly once per battle.
 func settle(match_id: int, model: BattleModel) -> void:
 	if not recorders.has(match_id) or model.winner == -1:

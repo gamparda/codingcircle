@@ -2,6 +2,7 @@
 	"enabled_classes": [
 		"RefCounted",
 		"OS",
-		"Mutex"
+		"Mutex",
+		"RandomNumberGenerator"
 	]
 }

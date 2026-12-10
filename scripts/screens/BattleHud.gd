@@ -230,6 +230,7 @@ static func _build_battle_screen(main) -> void:
 		menu.pressed.connect(main._toggle_practice_pause)
 	else:
 		menu.pressed.connect(func(): _online_menu(main))
+	preload("res://scripts/screens/BattleStance.gd").add_button(main, corner)
 	if main.local_ai_mode and not main.endless_run.is_empty(): preload("res://scripts/screens/EndlessFlow.gd").add_controls(main, corner)
 	elif main.local_ai_mode and not main.expedition_run.is_empty(): preload("res://scripts/screens/ExpeditionFlow.gd").add_controls(main, corner)
 	elif RecordedBattleSpeed.applies(main): RecordedBattleSpeed.add_controls(main, corner)

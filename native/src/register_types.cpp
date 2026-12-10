@@ -3,6 +3,7 @@
 #include <godot_cpp/core/defs.hpp>
 #include <godot_cpp/godot.hpp>
 #include "battle_core.h"
+#include "ai_players.h"
 
 using namespace godot;
 
@@ -14,12 +15,16 @@ static void initialize(ModuleInitializationLevel level) {
 		return;
 	}
 	battle_core_init_names();
+	ai_players_init_names();
 	GDREGISTER_CLASS(BattleCore);
+	GDREGISTER_CLASS(NativeServerAI);
+	GDREGISTER_CLASS(NativeAutoPlayer);
 }
 
 static void uninitialize(ModuleInitializationLevel level) {
 	if (level == MODULE_INITIALIZATION_LEVEL_SCENE) {
 		battle_core_free_names();
+		ai_players_free_names();
 	}
 }
 

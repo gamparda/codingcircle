@@ -28,8 +28,9 @@ if(NOT BATTLE_RULES_HASH_RESULT EQUAL 0 OR NOT BATTLE_RULES_HASH MATCHES "^[0-9a
 endif()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
 	${CMAKE_SOURCE_DIR}/src/battle_core.cpp ${CMAKE_SOURCE_DIR}/src/battle_core.h ${CMAKE_SOURCE_DIR}/src/register_types.cpp
+	${CMAKE_SOURCE_DIR}/src/ai_players.cpp ${CMAKE_SOURCE_DIR}/src/ai_players.h
 	${CMAKE_SOURCE_DIR}/../tools/update_rules_hash.py)
-add_library(battle_native SHARED src/register_types.cpp src/battle_core.cpp)
+add_library(battle_native SHARED src/register_types.cpp src/battle_core.cpp src/ai_players.cpp)
 target_compile_definitions(battle_native PRIVATE BATTLE_RULES_HASH="${BATTLE_RULES_HASH}")
 target_link_libraries(battle_native PRIVATE godot-cpp)
 # Bit-identical doubles with GDScript on every platform: no fused multiply-add, no fast-math reassociation.
