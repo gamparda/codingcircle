@@ -161,6 +161,7 @@ const TERRITORY_PRESSURE := 10.0
 const NATIVE_EXTENSION := "res://native/battle_native.gdextension"
 const RulesHash = preload("res://scripts/BattleRulesHash.gd")
 static var _native_ok := false
+static var _missing_reported := false
 
 ## This platform's library target ("android.arm64", "windows.x86_64", ...), or "" where there is none.
 static func native_target() -> String:
@@ -836,7 +837,10 @@ func tick(delta: float) -> void:
 	if winner != -1:
 		return
 	if _core == null:
-		push_error("BattleModel: the battle engine is not loaded")
+		# Once per run: a battle without the engine never advances, and one line a tick buried a server's logs.
+		if not _missing_reported:
+			_missing_reported = true
+			push_error("BattleModel: the battle engine is not loaded; battles cannot run")
 		return
 	_core.tick(self, delta)
 

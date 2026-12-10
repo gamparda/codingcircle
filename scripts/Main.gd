@@ -295,6 +295,10 @@ func _ready() -> void:
 		if server_state_dir.is_empty():
 			server_state_dir = "user://server_state"
 		DirAccess.make_dir_recursive_absolute(server_state_dir)
+		if not BattleModel.native_available():
+			# Keeps serving (the updater's own checks decide on releases), but says plainly what is wrong: online
+			# battles and verifying offline results need the engine (run-server.sh sets CATWAR_NATIVE_LIB).
+			push_error("CATWAR_ENGINE_MISSING the battle engine for these rules is not loaded (CATWAR_NATIVE_LIB=%s); battles and result checks cannot run" % OS.get_environment("CATWAR_NATIVE_LIB"))
 		if not network.start_dedicated_server(port):
 			get_tree().quit(1)
 			return

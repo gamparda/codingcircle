@@ -40,6 +40,11 @@ static func create(job_kind: String, text: String, account_id: String, from_peer
 	job.account = account_id
 	job.peer = from_peer
 	job.log_hash = text.sha256_text()
+	# Without the battle engine nothing could be re-simulated: a battle would never advance and hold the queue
+	# until it ran out of ticks. Refused at once instead, so the player can send it again later.
+	if not BattleModel.native_available():
+		job.result = {"ok": false, "error": "busy"}
+		return job
 	var parsed = JSON.parse_string(text) if text.length() <= MAX_TEXT else null
 	match job_kind:
 		"campaign", "daily":

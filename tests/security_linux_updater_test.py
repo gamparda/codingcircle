@@ -232,6 +232,26 @@ class LinuxUpdaterSecurityTests(unittest.TestCase):
         self.assertIn('[[ "$pack_url" == "$PACK_URL" ]]', body)
         self.assertIn("pack was not built from the manifest commit", body)
 
+    def test_pack_mode_installs_only_with_a_battle_engine_that_loads(self):
+        # Battles run only in the native engine: a server installed without it (an updater from before engine
+        # downloads) hosted no battle and its result checks never finished.
+        body = UPDATER.read_text(encoding="utf-8").split("build_pack_staging() {", 1)[1].split("\nbuild_git_staging() {", 1)[0]
+        self.assertIn("update manifest publishes no native battle engine", body)
+        self.assertIn('[[ "$native_url" == "$NATIVE_URL" ]]', body)
+        order = [
+            'native_fields=$(read_native_manifest "$manifest_file")',
+            '[[ "$actual" == "$native_sha" ]]',
+            'CATWAR_NATIVE_LIB="$test_dir/libbattle_native.linux.x86_64.so"',
+            "pack_selfcheck.gd",
+            'install -o root -g root -m 0644 -- "$native_download" "$staging_dir/libbattle_native.linux.x86_64.so"',
+        ]
+        positions = [body.index(item) for item in order]
+        self.assertEqual(positions, sorted(positions), "engine download, hash, self-check with it, then a root-owned install")
+        selfcheck = (REPO / "tests" / "pack_selfcheck.gd").read_text(encoding="utf-8")
+        self.assertIn("BattleModel.native_available()", selfcheck)
+        wrapper = (REPO / "server" / "linux" / "run-server.sh").read_text(encoding="utf-8")
+        self.assertIn('export CATWAR_NATIVE_LIB="$APP_DIR/libbattle_native.linux.x86_64.so"', wrapper)
+
     def test_service_wrapper_prefers_the_pack_and_falls_back_to_the_checkout(self):
         wrapper = (REPO / "server" / "linux" / "run-server.sh").read_text(encoding="utf-8")
         self.assertLess(wrapper.index("--main-pack"), wrapper.index("--path"))

@@ -1,7 +1,8 @@
 extends SceneTree
 ## Run by the Linux updater as the unprivileged service account before a downloaded server pack is installed:
 ##   godot --headless --main-pack server.pck --script res://tests/pack_selfcheck.gd -- <expected commit>
-## Without an argument (the normal test run) only the loading checks apply.
+## Without an argument (the normal test run) only the loading checks apply. With CATWAR_NATIVE_LIB set (the
+## updater points it at the engine it downloaded), that engine must load and match these rules.
 
 func _init() -> void:
 	var failures := 0
@@ -20,5 +21,8 @@ func _init() -> void:
 		if load(path) == null:
 			failures += 1
 			printerr("PACK_SELFCHECK cannot load %s" % path)
+	if not OS.get_environment("CATWAR_NATIVE_LIB").is_empty() and not BattleModel.native_available():
+		failures += 1
+		printerr("PACK_SELFCHECK the battle engine %s does not load or does not match these rules" % OS.get_environment("CATWAR_NATIVE_LIB"))
 	print("PACK_SELFCHECK %s" % ("failed" if failures > 0 else "ok"))
 	quit(1 if failures > 0 else 0)
