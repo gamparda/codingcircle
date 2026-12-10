@@ -134,6 +134,17 @@ func run() -> void:
 			main.local_model.spawn_unit(0, String(kind))
 		await wait(20)
 	await shot("14c_battle_pressure")
+	# The battle reference's rules tab, scrolled to the orders and territory pressure cards.
+	main._show_stats_panel()
+	var browser = main.stats_overlay.find_child("BattleStatsBrowser", true, false)
+	if browser != null:
+		browser._select_category(2)
+		await wait(2)
+		var scroll: Array = browser.find_children("*", "ScrollContainer", true, false)
+		if not scroll.is_empty():
+			scroll[0].scroll_vertical = 100000
+	await shot("14d_battle_rules")
+	main._dismiss_stats_panel()
 	main._toggle_practice_pause()
 	await shot("15_pause")
 	main._resume_local_battle()

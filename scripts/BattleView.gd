@@ -640,6 +640,9 @@ func _draw() -> void:
 				continue
 			clumps[spot] = depth + 1
 		_draw_unit(unit, scale_x, lane_y)
+	# The pressed base's embers go over the units crowding in front of it, so they are seen.
+	_draw_pressure_embers(world_to_screen_x(BattleModel.FIELD_LEFT), lane_y, 0)
+	_draw_pressure_embers(world_to_screen_x(BattleModel.FIELD_RIGHT), lane_y, 1)
 	if show_battle_effects or show_damage_numbers:
 		_draw_combat_events(scale_x, lane_y)
 	_draw_structure_lifetimes(lane_y)
@@ -760,7 +763,7 @@ func _track_pressure(step: float) -> void:
 		pressure_time[base] += step
 		if pressure_time[base] >= PRESSURE_TICK:
 			var x := BattleModel.FIELD_LEFT if base == 0 else BattleModel.FIELD_RIGHT
-			visual_events.append({"type": "PRESSURE", "x": x + (60.0 if base == 0 else -60.0), "amount": float(pressure_lost[base]), "life": 1.0})
+			visual_events.append({"type": "PRESSURE", "x": x, "amount": float(pressure_lost[base]), "life": 1.0})
 			if visual_events.size() > MAX_VISUAL_EVENTS: visual_events.pop_front()
 			pressure_lost[base] = 0.0
 			pressure_time[base] = 0.0
@@ -770,17 +773,24 @@ func _draw_pressured_base(x: float, lane_y: float, base: int) -> void:
 	var drain := float(pressure.drain[base])
 	if drain <= 0.0 or not show_battle_effects:
 		return
-	var presser := 1 - base
-	var color := BLUE if display_side(presser) == 0 else RED
 	var heat := clampf(drain / BattleModel.TERRITORY_PRESSURE, 0.2, 1.0)
 	_disc(Vector2(x, lane_y - 60.0), 90.0, Color(PRESSURE_COLOR, 0.10 * heat * (0.7 + 0.3 * sin(animation_time * 6.0))))
-	for i in 7:
+
+func _draw_pressure_embers(x: float, lane_y: float, base: int) -> void:
+	var drain := float(pressure.drain[base])
+	if drain <= 0.0 or not show_battle_effects:
+		return
+	var color := BLUE if display_side(1 - base) == 0 else RED
+	var heat := clampf(drain / BattleModel.TERRITORY_PRESSURE, 0.3, 1.0)
+	for i in 9:
 		var phase := float(i) * 1.7
 		var rise := fposmod(animation_time * (0.55 + 0.08 * float(i)) + phase * 0.13, 1.0)
 		var px := x + sin(phase * 3.1) * 46.0 + sin(animation_time * 2.0 + phase) * 6.0
-		var py := lane_y - 20.0 - rise * 150.0
-		var alpha := (1.0 - rise) * 0.85 * heat * effect_intensity
-		_disc(Vector2(px, py), 3.5 + 2.0 * (1.0 - rise), Color(PRESSURE_COLOR.lerp(color, 0.25), alpha))
+		var py := lane_y - 70.0 - rise * 150.0
+		var alpha := (1.0 - rise) * 0.95 * heat * effect_intensity
+		var radius := 4.0 + 3.0 * (1.0 - rise)
+		_disc(Vector2(px, py), radius * 2.2, Color(PRESSURE_COLOR, alpha * 0.25))
+		_disc(Vector2(px, py), radius, Color(PRESSURE_COLOR.lerp(color, 0.2), alpha))
 
 func _draw_base(x: float, lane_y: float, world_side: int) -> void:
 	var side := display_side(world_side)
@@ -1168,7 +1178,9 @@ func _draw_combat_events(scale_x: float, lane_y: float) -> void:
 			var fade := clampf(life * 2.0, 0.0, 1.0)
 			var pressure_text := Localization.text("압박 -%d") % lost
 			var pressure_font: Font = preload("res://assets/fonts/BlackHanSans-Regular.ttf")
-			var at := Vector2(x - 34.0, lane_y - 150.0 - (1.0 - life) * 40.0)
+			# Above the base's towers, clear of the damage numbers over the units fighting at its gate.
+			var width := pressure_font.get_string_size(pressure_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+			var at := Vector2(clampf(x - width * 0.5, 8.0, maxf(8.0, size.x - width - 8.0)), lane_y - 215.0 - (1.0 - life) * 36.0)
 			draw_string_outline(pressure_font, at, pressure_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 5, Color(0.02, 0.03, 0.07, fade * 0.9))
 			draw_string(pressure_font, at, pressure_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(PRESSURE_COLOR, fade))
 		if show_damage_numbers and event_type in ["DAMAGE", "HEAL", "BASE_HIT"]:
