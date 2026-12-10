@@ -9,6 +9,7 @@ extends RefCounted
 
 const AutoPlayer = preload("res://scripts/AutoPlayer.gd")
 const OpponentModel = preload("res://scripts/OpponentModel.gd")
+const LearnedPlayer = preload("res://scripts/LearnedPlayer.gd")
 const DT := 1.0 / 30.0
 
 ## Seconds between decisions, how far each try is played on, and how often the sides act while it is.
@@ -52,6 +53,13 @@ var save_seconds := 10.0
 ## more styles try each move with each and keep the best (we will play on as well as the best of them).
 ## (cycle and neutral: 0.708 / 0.720 against 0.695 / 0.696, within noise, for 3 times the time. Off.)
 var own_styles: Array = []
+## play_on_as "learned": in the tries our own side plays on as LearnedPlayer (AutoPlayer with a unit choice fitted to
+## this AI's own decisions) instead of as AutoPlayer; `learned_policy` replaces its fitted weights if set.
+## Off: on 480 games against AutoPlayer it scored 0.726 against 0.754 (paired 48 better, 61 worse), and a
+## second round of fitting, to decisions made with the first round's policy, 0.727. The policy agrees with
+## this AI's choices no more often than always buying nothing does (77%: most decisions buy nothing).
+var play_on_as := ""
+var learned_policy := PackedFloat64Array()
 ## Base health is worth this much resource per point when weighing positions (a unit's worth is its cost).
 var base_weight := 2.0
 ## Resources in hand count this much per point. At full value: worth any less, every purchase looks like a
@@ -322,6 +330,16 @@ func try_against(model: BattleModel, move: Dictionary, style: String, seconds: f
 	# The move itself is made as it would be now (AutoPlayer's move by AutoPlayer as it is).
 	if not apply(copy, move, own):
 		return -INF
+	if play_on_as == "learned" and own_style == "":
+		var learned := LearnedPlayer.new(side, "weighted", seed_value, deck)
+		learned.rng.state = own.rng.state
+		learned.weights = own.weights
+		learned.timer = own.timer
+		learned.build_timer = own.build_timer
+		learned.cursor = own.cursor
+		if not learned_policy.is_empty():
+			learned.policy_weights = learned_policy
+		own = learned
 	if own_style != "":
 		var styled := AutoPlayer.new(side, "weighted" if own_style == "neutral" else own_style, seed_value, deck)
 		if own_style == "neutral":
