@@ -77,6 +77,7 @@ static func _start_local_ai_battle(main, stage: int = 1, reuse_deck: bool = fals
 			# without reading ahead, and the server checks a sample of them by thinking them through itself.
 			main.local_ai.log_moves = true
 			ai_info.strategist = strategist_seed
+			ai_info.v = LookaheadAI.STRATEGIST_VERSION
 			ai_info.moves = main.local_ai.move_log
 		main.local_recorder = BattleReplay.Recorder.new(main.local_model, BattleReplay.DEFAULT_HZ, {}, {"mode": "campaign" if main.campaign_mode else "practice", "stage": main.current_ai_stage})
 		main.local_recorder.replay.ai = ai_info

@@ -100,7 +100,7 @@ func _campaign_replay() -> Dictionary:
 	ai.threaded = false
 	ai.log_moves = true
 	var recorder := BattleReplay.Recorder.new(model, BattleReplay.DEFAULT_HZ, {}, {"mode": "campaign", "stage": 1})
-	recorder.replay.ai = {"side": 1, "stage": 1, "strategist": 77, "moves": ai.move_log}
+	recorder.replay.ai = {"side": 1, "stage": 1, "strategist": 77, "moves": ai.move_log, "v": Strategist.STRATEGIST_VERSION}
 	var order := ["shield", "swordsman", "archer", "berserker"]
 	var step := 0
 	while model.winner == -1 and recorder.ticks < 30 * 600:

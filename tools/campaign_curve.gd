@@ -53,6 +53,8 @@ func _init() -> void:
 	var record := {"win": 0, "loss": 0, "draw": 0}
 	var seconds := 0.0
 	var base_left := 0.0
+	var won_times: Array = []
+	var won_bases: Array = []
 	for deck_index in int(arg("decks", "20")):
 		var deck := draw(rng, units)
 		var tactics := draw(rng, structures)
@@ -93,6 +95,13 @@ func _init() -> void:
 			record["draw" if winner == 2 else ("win" if winner == 0 else "loss")] += 1
 			seconds += model.elapsed
 			base_left += float(model.base_hp[0]) / float(model.base_max_hp[0]) if winner == 0 else 0.0
+			if winner == 0:
+				won_times.append(model.elapsed)
+				won_bases.append(float(model.base_hp[0]))
 	var games: int = record.win + record.loss + record.draw
+	won_times.sort()
+	won_bases.sort()
+	# Win times and base health left in won games, for the campaign's star targets.
+	print("WINS stage=%d times=%s bases=%s" % [stage, ",".join(won_times.map(func(t): return "%.0f" % t)), ",".join(won_bases.map(func(b): return "%.0f" % b))])
 	print("RESULT stage=%d opponent=%s win=%d loss=%d draw=%d rate=%.3f seconds=%.0f won_base=%.2f" % [stage, kind, record.win, record.loss, record.draw, (record.win + 0.5 * record.draw) / maxf(1.0, games), seconds / maxf(1.0, games), base_left / maxf(1.0, record.win)])
 	quit(0)

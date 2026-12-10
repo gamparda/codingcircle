@@ -171,7 +171,9 @@ static func valid(replay: Variant) -> bool:
 		return false
 	# The strategist (LookaheadAI) comes with its seed and every decision it made, played back instead of thought.
 	if ai.has("strategist") or ai.has("moves"):
-		if ai.size() != 4 or not _is_integer(ai.get("strategist")) or not ai.get("moves") is Array:
+		if ai.size() != (5 if ai.has("v") else 4) or not _is_integer(ai.get("strategist")) or not ai.get("moves") is Array:
+			return false
+		if ai.has("v") and (not _is_integer(ai.v) or int(ai.v) < 1 or int(ai.v) > LookaheadAI.STRATEGIST_VERSION):
 			return false
 		if ai.moves.size() > int(result.ticks) / 15 + 2 or not ai.moves.all(func(move): return LookaheadAI.valid_move(move)):
 			return false
@@ -218,7 +220,7 @@ class Player extends RefCounted:
 		var ai_info: Dictionary = source.get("ai", {})
 		if ai_info.has("strategist"):
 			ai = LookaheadAI.new(int(ai_info.side), setup.unit_decks[int(ai_info.side)], int(ai_info.strategist))
-			ai.as_strategist()
+			ai.as_strategist(int(ai_info.get("v", 1)))
 			ai.threaded = false
 			ai.script_moves = ai_info.moves
 		elif not ai_info.is_empty():

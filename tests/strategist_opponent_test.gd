@@ -71,6 +71,15 @@ func run() -> void:
 	var replay: Dictionary = JSON.parse_string(JSON.stringify(main.local_recorder.finish(model)))
 	check(replay.ai.moves.size() == ai.decisions and replay.commands.all(func(entry): return int(entry.s) == 0), "its decisions are in the replay, not as commands")
 	check(BattleReplay.valid(replay) and bool(BattleReplay.verify(replay).ok), "the replay plays the battle back exactly (after JSON)")
+	check(int(replay.ai.get("v", 0)) == LookaheadAI.STRATEGIST_VERSION, "the replay names the strategist's version")
+	var unknown: Dictionary = replay.duplicate(true)
+	unknown.ai.v = LookaheadAI.STRATEGIST_VERSION + 1
+	check(not BattleReplay.valid(unknown), "a version this game does not know is refused")
+	var older := LookaheadAI.new(1, ["shield"], 5)
+	older.as_strategist(1)
+	var newer := LookaheadAI.new(1, ["shield"], 5)
+	newer.as_strategist()
+	check(older.hold_release == 0.0 and newer.hold_release > 0.0, "a version-1 replay plays back with version 1's settings")
 	print("practice: %d decisions, slowest update %.1f ms" % [ai.decisions, slowest / 1000.0])
 
 	# Switched off: the stage's own AI as before.

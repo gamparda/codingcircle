@@ -56,6 +56,10 @@ var save_structures := true
 ## Stance moves: "hold" (the army waits in formation at its hold line) and "advance" (BattleModel.set_stance),
 ## whichever is not the stance now.
 var use_stance := false
+## Above 0: in the tries our own army, if holding, advances this many seconds after the try begins (else it
+## would hold for the whole try): a hold is weighed as "gather, then go", and while holding each move as
+## "go in that many seconds".
+var hold_release := 0.0
 ## More places tried for structures: the middle of its zone and the back of it, besides the spots near the
 ## fighting.
 var extra_spots := false
@@ -85,6 +89,9 @@ var margin := 5.0
 ## the enemy's), times this. Off: meant to break stalemates, it did not (0.3 and 0.6 left draws as they were and
 ## lost a little; 1.2 pushed into losses), and most draws come from matchups AutoPlayer draws against itself.
 var pressure_weight := 0.0
+## Territory held: the base health the enemy would lose to territory pressure (BattleModel.pressure_state) over
+## this many more seconds if the fronts stayed where they are at the end of a try, counted at base_weight.
+var pressure_seconds := 0.0
 ## A unit that does not attack is not tried when its ServerAI tactics score is this or less (AutoPlayer skips
 ## such mages too).
 var useless_score := 8.0
@@ -167,10 +174,17 @@ var _decision_index := 0
 
 ## As the in-game opponent ("전략가"): thinks on a worker thread and acts 0.2 seconds (6 ticks at 30 Hz)
 ## after the moment it looked at, and gives hold/advance orders.
-func as_strategist() -> void:
+## The strategist's settings change between game versions; a replay names the version that played it (its
+## "v", 1 when absent) so it plays back, and the server checks it, as that version thought.
+##   1  (v0.52-0.53)  the settings below
+##   2  hold_release 2 s: a hold is weighed as a short gather before going on, not as waiting out the whole try
+const STRATEGIST_VERSION := 2
+
+func as_strategist(version := STRATEGIST_VERSION) -> void:
 	act_delay = 6
 	threaded = true
 	use_stance = true
+	hold_release = 2.0 if version >= 2 else 0.0
 
 ## The campaign strategist's units' health and damage, per stage: it plays as well from the first stage on, so
 ## the early stages are made easier by weaker units and the last ones harder by stronger ones. Measured
@@ -490,7 +504,7 @@ func go_on_with(trails: Array, seconds: float) -> float:
 		var times := trails.size() / opponent_styles.size()
 		for attempt in times:
 			var trail: Dictionary = trails[style_index * times + attempt]
-			play_on(trail.copy, trail.players, seconds)
+			play_on(trail.copy, trail.players, seconds, float(trail.get("release_at", INF)))
 			total += evaluate(trail.copy)
 		scores.append(total / times)
 	return blend(scores)
@@ -527,6 +541,7 @@ func try_against(model: BattleModel, move: Dictionary, style: String, seconds: f
 				styled.weights[kind] = 1.0
 		styled.build_timer = own.build_timer
 		own = styled
+	var release_at := float(copy.elapsed) + hold_release if hold_release > 0.0 else INF
 	var players := [null, null]
 	players[side] = Saver.new(own, String(move.get("kind", "")), float(move.get("x", NAN)), save_seconds) if move.type == "save" else own
 	var enemy_seed := seed_value * 2 + 1 + attempt * 7919
@@ -538,9 +553,9 @@ func try_against(model: BattleModel, move: Dictionary, style: String, seconds: f
 		players[1 - side] = OpponentModel.make(style, 1 - side)
 		own.timer = decide_every
 		players = nativized(players)
-		play_on(copy, players, seconds)
+		play_on(copy, players, seconds, release_at)
 		if trails != null:
-			trails.append({"copy": copy, "players": players})
+			trails.append({"copy": copy, "players": players, "release_at": release_at})
 		return evaluate(copy)
 	var enemy := AutoPlayer.new(1 - side, "weighted" if style == "neutral" else style, enemy_seed, copy.unit_decks[1 - side])
 	if style == "neutral":
@@ -551,9 +566,9 @@ func try_against(model: BattleModel, move: Dictionary, style: String, seconds: f
 	# Our own side does not act again until its next decision would come.
 	own.timer = decide_every
 	players = nativized(players)
-	play_on(copy, players, seconds)
+	play_on(copy, players, seconds, release_at)
 	if trails != null:
-		trails.append({"copy": copy, "players": players})
+		trails.append({"copy": copy, "players": players, "release_at": release_at})
 	return evaluate(copy)
 
 ## `players` with each plain AutoPlayer and ServerAI (also one a Saver plays for) swapped for its native copy.
@@ -581,11 +596,14 @@ static func _native_copy(player):
 	return player
 
 ## `seconds` more of a try: the battle copy ticks, and both sides act every policy_step.
-func play_on(copy: BattleModel, players: Array, seconds: float) -> void:
+func play_on(copy: BattleModel, players: Array, seconds: float, release_at := INF) -> void:
 	var ticks_per_step := maxi(1, roundi(policy_step / rollout_dt))
 	for step in maxi(0, roundi(seconds / policy_step)):
 		if copy.winner != -1 or copy.advance(rollout_dt, ticks_per_step) < ticks_per_step:
 			break
+		if float(copy.elapsed) >= release_at and bool(copy.holding[side]):
+			copy.set_stance(side, false)
+			release_at = INF
 		for player in players:
 			player.update(copy, policy_step)
 
@@ -624,6 +642,7 @@ func evaluate(model: BattleModel) -> float:
 			total += weights[i] * measured[i]
 		return learned_scale * total
 	var worth := [0.0, 0.0]
+	var fronts := [0.0, 0.0] # how far each side's foremost unit has come (0 own base, 1 enemy base)
 	for unit in model.units_view():
 		if float(unit.hp) <= 0.0:
 			continue
@@ -633,6 +652,7 @@ func evaluate(model: BattleModel) -> float:
 		var progress := (float(unit.x) - BattleModel.FIELD_LEFT) / (BattleModel.FIELD_RIGHT - BattleModel.FIELD_LEFT)
 		if int(unit.side) == 1:
 			progress = 1.0 - progress
+		fronts[int(unit.side)] = maxf(float(fronts[int(unit.side)]), progress)
 		worth[int(unit.side)] += value * (1.0 + pressure_weight * progress)
 	for structure in model.structures:
 		if float(structure.hp) <= 0.0:
@@ -642,6 +662,10 @@ func evaluate(model: BattleModel) -> float:
 		worth[int(structure.side)] += float(stats.get("cost", 0.0)) * health
 	for s in 2:
 		worth[s] += base_weight * float(model.base_hp[s]) + bank_weight * float(model.resources[s])
+		if pressure_seconds > 0.0:
+			var depth := clampf((float(fronts[s]) - 0.5) / 0.5, 0.0, 1.0)
+			var rate := float(model.modifier(s, "pressure", BattleModel.TERRITORY_PRESSURE))
+			worth[1 - s] -= base_weight * minf(float(model.base_hp[1 - s]), rate * depth * pressure_seconds)
 	return worth[side] - worth[1 - side]
 
 ## The FEATURES of a battle for `for_side`: its measure minus the enemy's.
