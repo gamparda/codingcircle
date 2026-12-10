@@ -38,6 +38,7 @@ func lookahead(side: int, deck: Array, seed_value: int, prefix: String):
 			var text := value.get_slice("=", 1)
 			match typeof(ai.get(setting)):
 				TYPE_INT: ai.set(setting, int(text))
+				TYPE_BOOL: ai.set(setting, text in ["1", "true", "yes"])
 				TYPE_PACKED_FLOAT64_ARRAY: ai.set(setting, PackedFloat64Array(Array(text.split(",")).map(func(v): return float(v)))) # --ai.weights=0.1,0.2,...
 				TYPE_STRING: ai.set(setting, text)
 				TYPE_ARRAY: ai.set(setting, Array(text.split(","))) # --ai.opponent_styles=weighted,cycle

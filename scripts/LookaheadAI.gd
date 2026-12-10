@@ -8,6 +8,7 @@ extends RefCounted
 ## It plays by the rules: no stage bonuses (unlike ServerAI's campaign opponents).
 
 const AutoPlayer = preload("res://scripts/AutoPlayer.gd")
+const OpponentModel = preload("res://scripts/OpponentModel.gd")
 const DT := 1.0 / 30.0
 
 ## Seconds between decisions, how far each try is played on, and how often the sides act while it is.
@@ -39,6 +40,18 @@ var long_styles: Array = []
 ## noise (paired games about even), for 2 to 4 times the time. Luck in the tries is not what holds it back.
 var repeats := 1
 var long_repeats := 1
+## Plans to save up: for each unit it cannot afford yet, the move "save for it" (now: buy nothing; in the
+## tries: buy nothing else until it is bought, then play on as AutoPlayer), so a costly unit it would
+## otherwise never hold out for is weighed. Given up after save_seconds.
+## On 480 games each against AutoPlayer (weighted / cycle): 0.754 / 0.769 against 0.695 / 0.696 without
+## (paired: 140 games better, 67 worse), and 0.166 against 0.152 vs ServerAI stage 5, for 33 ms a decision
+## against 21. Giving up after 5 or 20 s instead of 10 made no difference.
+var save_plans := true
+var save_seconds := 10.0
+## How our own side is assumed to play on after the move, besides AutoPlayer's weighted policy as it is:
+## more styles try each move with each and keep the best (we will play on as well as the best of them).
+## (cycle and neutral: 0.708 / 0.720 against 0.695 / 0.696, within noise, for 3 times the time. Off.)
+var own_styles: Array = []
 ## Base health is worth this much resource per point when weighing positions (a unit's worth is its cost).
 var base_weight := 2.0
 ## Resources in hand count this much per point. At full value: worth any less, every purchase looks like a
@@ -56,11 +69,15 @@ var pressure_weight := 0.0
 ## such mages too).
 var useless_score := 8.0
 ## How the enemy is assumed to play on in each try: AutoPlayer policies ("weighted", "cycle", or "neutral": weighted
-## without the seeded leaning toward some cards); with more than
+## without the seeded leaning toward some cards), "server<stage>" (ServerAI at that stage, its bonuses
+## included), or "model": the ServerAI stage the enemy's units show it plays at (OpponentModel), else
+## "weighted". With "model" (the default), 480 games against ServerAI stage 5 scored 0.180 against 0.166
+## (paired: 26 games better, 18 worse; knowing the stage from the start, 0.192), the same games against
+## AutoPlayer. With more than
 ## one, each move is tried against each and scored by `opponent_blend` of the results ("mean" or "min", the
 ## latter judging every move by the reply that hurts it most). Two styles ("weighted", "cycle", mean) scored a
 ## little better (0.629 against 0.617 vs AutoPlayer) but within noise over 240 games, for twice the time.
-var opponent_styles: Array = ["weighted"]
+var opponent_styles: Array = ["model"]
 var opponent_blend := "mean"
 ## Learned evaluation: weights for features() (FEATURES order), fitted to battle outcomes by
 ## tools/ai_learn.py. Empty: the hand-made worth in evaluate(). A learned score is a log-odds of winning,
@@ -86,6 +103,9 @@ var learned_scale := 100.0
 ##   count       units on the field, per 10
 const FEATURES := ["units", "power", "health", "stacks", "front", "advance", "structures", "generators", "base", "bank", "mages", "count"]
 
+## Watches the enemy's purchases when a style is "model".
+var opponent_model: OpponentModel
+
 var side: int
 var deck: Array
 var seed_value: int
@@ -96,6 +116,7 @@ var base: AutoPlayer
 ## further ahead (move -> score `long_horizon` ahead), and its time in microseconds.
 var last_scores := {}
 var last_long_scores := {}
+var last_move := {}
 var last_decision_usec := 0
 var decisions := 0
 var decision_usec_total := 0
@@ -115,7 +136,12 @@ func update(model: BattleModel, delta: float) -> void:
 		return
 	timer = decide_every
 	var started := Time.get_ticks_usec()
+	if opponent_styles.has("model"):
+		if opponent_model == null:
+			opponent_model = OpponentModel.new(side)
+		opponent_model.observe(model)
 	var move := choose(model)
+	last_move = move
 	last_decision_usec = Time.get_ticks_usec() - started
 	decisions += 1
 	decision_usec_total += last_decision_usec
@@ -129,7 +155,7 @@ func choose(model: BattleModel) -> Dictionary:
 	var moves := candidates(model)
 	var scores: Array = []
 	# The longer check can go on from where the first tries stopped when it plays the same tries further.
-	var go_on := shortlist > 0 and long_styles.is_empty() and long_repeats == repeats and long_horizon >= horizon
+	var go_on := shortlist > 0 and long_styles.is_empty() and long_repeats == repeats and long_horizon >= horizon and own_styles.is_empty()
 	var trails: Array = []
 	for index in moves.size():
 		var kept: Array = []
@@ -180,6 +206,11 @@ func candidates(model: BattleModel) -> Array:
 			# a third bomber or a fourth necromancer are guesses reading ahead does better.)
 			if float(BattleModel.UNIT_STATS[kind].damage) > 0.0 or base.tactics._unit_score(String(kind), state) > useless_score:
 				moves.append({"type": "unit", "kind": String(kind)})
+	if save_plans:
+		for kind in model.unit_decks[side]:
+			var cost := model.unit_cost(side, String(kind))
+			if float(model.resources[side]) < cost and cost <= model.resource_capacity(side) and (float(BattleModel.UNIT_STATS[kind].damage) > 0.0 or base.tactics._unit_score(String(kind), state) > useless_score):
+				moves.append({"type": "save", "kind": String(kind)})
 	for kind in model.structure_decks[side]:
 		for x in spots(model, String(kind)):
 			if model.structure_placement_error(side, String(kind), x).is_empty():
@@ -243,11 +274,20 @@ func copy_player(player: AutoPlayer) -> AutoPlayer:
 ## How good `move` turns out: tried against each of opponent_styles, blended (opponent_blend).
 ## With `trails` (an Array), every try's copy and players are added to it, to be played on by go_on_with().
 func try_move(model: BattleModel, move: Dictionary, seconds: float, styles: Array = [], times: int = 1, trails = null) -> float:
+	if not own_styles.is_empty():
+		# Each way of playing on ourselves; the move is worth what the best of them makes of it.
+		var best := try_move_as(model, move, seconds, styles, times, trails, "")
+		for own_style in own_styles:
+			best = maxf(best, try_move_as(model, move, seconds, styles, times, null, String(own_style)))
+		return best
+	return try_move_as(model, move, seconds, styles, times, trails, "")
+
+func try_move_as(model: BattleModel, move: Dictionary, seconds: float, styles: Array, times: int, trails, own_style: String) -> float:
 	var scores: Array = []
 	for style in (opponent_styles if styles.is_empty() else styles):
 		var total := 0.0
 		for attempt in maxi(1, times):
-			total += try_against(model, move, String(style), seconds, attempt, trails)
+			total += try_against(model, move, String(style), seconds, attempt, trails, own_style)
 		scores.append(total / maxi(1, times))
 	return blend(scores)
 
@@ -276,14 +316,34 @@ func blend(scores: Array) -> float:
 	return total / scores.size()
 
 ## The move made on a copy, both sides playing on as AutoPlayers (the enemy with `style`) for `seconds`.
-func try_against(model: BattleModel, move: Dictionary, style: String, seconds: float, attempt: int = 0, trails = null) -> float:
+func try_against(model: BattleModel, move: Dictionary, style: String, seconds: float, attempt: int = 0, trails = null, own_style := "") -> float:
 	var copy := model.clone()
 	var own := copy_player(base)
+	# The move itself is made as it would be now (AutoPlayer's move by AutoPlayer as it is).
 	if not apply(copy, move, own):
 		return -INF
+	if own_style != "":
+		var styled := AutoPlayer.new(side, "weighted" if own_style == "neutral" else own_style, seed_value, deck)
+		if own_style == "neutral":
+			for kind in styled.weights:
+				styled.weights[kind] = 1.0
+		styled.build_timer = own.build_timer
+		own = styled
 	var players := [null, null]
-	players[side] = own
-	var enemy := AutoPlayer.new(1 - side, "weighted" if style == "neutral" else style, seed_value * 2 + 1 + attempt * 7919, copy.unit_decks[1 - side])
+	players[side] = Saver.new(own, String(move.get("kind", "")), save_seconds) if move.type == "save" else own
+	var enemy_seed := seed_value * 2 + 1 + attempt * 7919
+	if style == "model":
+		# The ServerAI the enemy's units show it to be; otherwise as with "weighted".
+		var guess := opponent_model.best() if opponent_model != null else ""
+		style = guess if guess != "" else "weighted"
+	if style.begins_with("server"):
+		players[1 - side] = OpponentModel.make(style, 1 - side)
+		own.timer = decide_every
+		play_on(copy, players, seconds)
+		if trails != null:
+			trails.append({"copy": copy, "players": players})
+		return evaluate(copy)
+	var enemy := AutoPlayer.new(1 - side, "weighted" if style == "neutral" else style, enemy_seed, copy.unit_decks[1 - side])
 	if style == "neutral":
 		# The weighted policy with no seeded leanings: every card at weight 1 (an average AutoPlayer).
 		for kind in enemy.weights:
@@ -304,6 +364,26 @@ func play_on(copy: BattleModel, players: Array, seconds: float) -> void:
 			break
 		for player in players:
 			player.update(copy, policy_step)
+
+## Our side in a try of a "save" move: buys nothing until `kind` is bought (or `seconds` have passed), then
+## plays on as `player`.
+class Saver:
+	var player
+	var kind: String
+	var left: float
+	func _init(auto_player, unit_kind: String, seconds: float) -> void:
+		player = auto_player
+		kind = unit_kind
+		left = seconds
+	func update(model: BattleModel, delta: float) -> void:
+		if kind != "":
+			left -= delta
+			player.build_timer -= delta
+			player.timer -= delta
+			if model.spawn_unit(player.side, kind) or left <= 0.0:
+				kind = ""
+			return
+		player.update(model, delta)
 
 ## The position for this AI: what it has on the field (units and structures at their cost, scaled by health),
 ## its base and its bank, minus the same for the enemy. A decided battle outweighs everything.
@@ -392,5 +472,6 @@ static func features(model: BattleModel, for_side: int) -> PackedFloat64Array:
 static func describe(move: Dictionary) -> String:
 	match String(move.type):
 		"unit": return String(move.kind)
+		"save": return "save:" + String(move.kind)
 		"structure": return "%s@%d" % [move.kind, roundi(float(move.x))]
 	return String(move.type)

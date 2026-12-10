@@ -3,6 +3,7 @@ extends SceneTree
 ## and it plays whole battles.
 const AutoPlayer = preload("res://scripts/AutoPlayer.gd")
 const Lookahead = preload("res://scripts/LookaheadAI.gd")
+const OpponentModel = preload("res://scripts/OpponentModel.gd")
 const DT := 1.0 / 30.0
 var failures := 0
 
@@ -60,6 +61,18 @@ func _init() -> void:
 		wary.opponent_blend = blend
 		var wary_move: Dictionary = wary.choose(model)
 		check(model.state_hash() == before and wary.last_scores.has(Lookahead.describe(wary_move)), "with two enemy styles (%s) a weighed move is chosen and the battle is untouched" % blend)
+	# The enemy's units tell a ServerAI stage (its stat bonus) from a player without bonuses.
+	for stage in [0, 5, 7]:
+		var watched := battle()
+		var enemy_player = ServerAI.new(1, stage) if stage > 0 else AutoPlayer.new(1, "weighted", 3, watched.unit_decks[1])
+		var watcher := OpponentModel.new(0)
+		for step in int(25.0 / DT):
+			enemy_player.update(watched, DT)
+			watched.tick(DT)
+			watched.drain_combat_events()
+			if step % 15 == 0:
+				watcher.observe(watched)
+		check(watcher.best() == ("server%d" % stage if stage > 0 else ""), "the enemy is told as %s: %s (units at %s)" % ["ServerAI stage %d" % stage if stage > 0 else "a player without bonuses", watcher.best(), watcher.stat_scale])
 	# It decides every decide_every seconds, and only then.
 	var fresh = Lookahead.new(0, model.unit_decks[0], 7)
 	var copy := model.clone()
