@@ -64,6 +64,8 @@ static func order(main, hold: bool, world_x: float) -> void:
 		if main.local_recorder != null:
 			main.local_recorder.on_stance(main.own_side, hold, float(main.local_model.hold_lines[main.own_side]))
 		main._on_snapshot(main.local_model.snapshot())
+		# The first battle's guide: a hold, then the advance.
+		main._tutorial_advance(3 if hold else 4)
 	else:
 		main.network.send_stance(hold, world_x)
 	main.set_meta("hold_line_x", world_x)

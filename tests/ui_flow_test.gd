@@ -192,7 +192,23 @@ func run() -> void:
 	var tutorial_resource_baseline: float = main.tutorial_low_resource
 	main.local_model.resources[0] = tutorial_resource_baseline + 1.0
 	main._on_snapshot(main.local_model.snapshot())
-	expect_true(main.tutorial_step == -1 and main.save_data.tutorial_completed, "resource increase completes and saves the tutorial")
+	expect_true(main.tutorial_step == 3 and main.tutorial_hint.text.contains("대기"), "resource increase moves on to the hold order")
+	var stance_button := main.find_child("StanceButton", true, false) as Button
+	stance_button.pressed.emit()
+	expect_true(main.tutorial_step == 4 and main.tutorial_hint.text.contains("진격"), "holding moves on to the advance")
+	stance_button.pressed.emit()
+	expect_true(main.tutorial_step == 5 and main.tutorial_hint.text.contains("영토 압박"), "advancing moves on to territory pressure")
+	expect_true(not main.save_data.tutorial_completed, "the guide is not done before the pressure step")
+	main.local_model.resources[0] = 200.0
+	main.local_model.spawn_unit(0, "shield")
+	var pressing: Dictionary = main.local_model.snapshot()
+	var runner: Dictionary = pressing.units.filter(func(unit): return int(unit.side) == 0)[0].duplicate()
+	runner.x = BattleModel.FIELD_RIGHT - 300.0
+	pressing.units = [runner]
+	main._on_snapshot(pressing)
+	expect_true(main.tutorial_step == 6 and main.tutorial_hint.text.contains("압박"), "pressure on the enemy base shows the last hint")
+	main._finish_tutorial() # what the last hint's timer does after a few seconds
+	expect_true(main.tutorial_step == -1 and main.save_data.tutorial_completed, "the guide completes and is saved")
 	await process_frame
 	expect_true(main.find_child("FirstBattleGuide", true, false) == null, "completed guide disappears")
 	main._start_local_ai_battle()

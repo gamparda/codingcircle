@@ -324,6 +324,8 @@ static func _on_snapshot(main, data: Dictionary) -> void:
 	main.blue_hp_label.text = "%d / %d" % [int(bases[0]), int(maxima[0])]
 	main.red_hp_label.text = "%d / %d" % [int(bases[1]), int(maxima[1])]
 	var drain: Array = BattleModel.pressure_state(data).drain
+	if main.tutorial_step == 5 and float(drain[1 - main.own_side]) > 0.0:
+		main._tutorial_advance(5) # the guide's last step: the enemy base is under pressure
 	for side in main.pressure_labels:
 		var label = main.pressure_labels[side]
 		if is_instance_valid(label):

@@ -45,14 +45,22 @@ static func _update_tutorial_hint(main) -> void:
 		0: main.tutorial_hint.text = Localization.text("첫 전투: 아래 유닛을 눌러 소환하세요.")
 		1: main.tutorial_hint.text = Localization.text("구조물을 고른 뒤 전장에 설치하세요.")
 		2: main.tutorial_hint.text = Localization.text("자원은 시간이 지나면 회복됩니다. 잠시 기다려 보세요.")
+		3: main.tutorial_hint.text = Localization.text("왼쪽 위 '대기' 버튼(H)을 누르면 군대가 우리 진영의 대기선에 모여 기다립니다. 눌러 보세요.")
+		4: main.tutorial_hint.text = Localization.text("깃발을 끌어 대기선을 옮길 수 있습니다. 병력이 모였으면 '진격'을 눌러 함께 밀고 나가세요.")
+		5: main.tutorial_hint.text = Localization.text("영토 압박: 전장 한가운데를 넘어 밀고 들어가면 적 기지가 조금씩 깎이고, 깊이 들어갈수록 빨라집니다.")
+		6: main.tutorial_hint.text = Localization.text("적 기지 패널에 '압박'이 보이죠? 이제 적 기지를 무너뜨리세요!")
 
 static func _tutorial_advance(main, completed_step: int) -> void:
 	if not main.local_ai_mode or main.tutorial_step != completed_step:
 		return
-	if main.tutorial_step == 2:
-		main._finish_tutorial()
-		return
 	main.tutorial_step += 1
+	if main.tutorial_step == 3 and not preload("res://scripts/screens/BattleStance.gd").applies(main):
+		main._finish_tutorial() # no orders in this battle: the guide ends with resources
+		return
+	if main.tutorial_step == 6:
+		# The last hint stays a few seconds, then the guide is done.
+		main.get_tree().create_timer(5.0).timeout.connect(func():
+			if main.tutorial_step == 6: main._finish_tutorial())
 	if main.tutorial_step == 2:
 		main.tutorial_low_resource = float(main.local_model.resources[main.own_side])
 	main._update_tutorial_hint()

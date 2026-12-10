@@ -171,6 +171,8 @@ func setup(owner_main, growth_level: int, origin_reference: Dictionary = {}) -> 
 	var rules := BattleModel.battle_stat_summary().split("\n")
 	for index in range(2, rules.size()):
 		_add_card("지원 효과" if index == 2 else "기본 전투 규칙", rules[index], 2, false, UIKit.GOLD)
+	_add_card("대기 · 진격 명령", "전투 화면 왼쪽 위 버튼이나 H 키로 명령합니다.\n대기: 군대가 우리 건설 구역의 대기선까지만 나가 대열을 갖춰 기다립니다. 대기선 깃발은 끌어서 옮길 수 있습니다.\n진격: 다시 앞으로 밀고 나갑니다. 무한 방어에서는 쓸 수 없습니다.", 2, false, UIKit.GOLD)
+	_add_card("영토 압박", "한 진영의 가장 앞선 병력이 전장 한가운데를 넘어 있는 동안 상대 기지 체력이 깎입니다.\n깊이 들어갈수록 빨라져, 상대 기지 바로 앞에서는 초당 %d입니다. 차지한 땅은 진영 색으로 칠해지고, 깎이는 기지의 패널에 '압박 -N/초'가 표시됩니다. 무한 방어에는 없습니다." % int(BattleModel.TERRITORY_PRESSURE), 2, false, UIKit.GOLD)
 	_add_card("전장 병력 한도", "진영마다 병력·소환수를 합쳐 최대 %d명\n한도에 도달하면 그 진영의 병력 생산과 추가 소환이 멈춥니다. 상대 진영은 영향을 받지 않습니다. 병력이 사망 후 정리되면 빈자리를 사용할 수 있습니다.\n구조물은 별도의 전체·종류별 설치 한도를 사용합니다." % BattleModel.SIDE_UNIT_LIMIT, 2, false, UIKit.GOLD)
 	if main.local_ai_mode and is_instance_valid(main.local_model):
 		var model = main.local_model

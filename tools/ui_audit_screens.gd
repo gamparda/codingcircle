@@ -107,6 +107,17 @@ func run() -> void:
 	main._start_local_ai_battle(4)
 	await wait(20)
 	await shot("13_battle_intro", 1)
+	# The first battle's guide at its longest hints (hold order, territory pressure).
+	main._begin_tutorial()
+	main.tutorial_step = 3
+	main._update_tutorial_hint()
+	await shot("13b_tutorial_hold", 2)
+	main.tutorial_step = 5
+	main._update_tutorial_hint()
+	await shot("13c_tutorial_pressure", 2)
+	main.tutorial_step = 0
+	main._finish_tutorial()
+	main.save_data.tutorial_completed = true
 	await wait(240)
 	main._purchase_unit(main.battle_preset.units[0])
 	main._purchase_unit(main.battle_preset.units[1])
