@@ -24,6 +24,10 @@ class NativeRulesHashTest(unittest.TestCase):
         engine = (ROOT / "native" / "src" / "battle_core.cpp").read_text(encoding="utf-8")
         handed = set(re.findall(r'^\t\t"([A-Z_]+)": [A-Z_]+,?$', source.split("static func native_constants()", 1)[1].split("\n\n", 1)[0], re.M))
         wanted = set(re.findall(r'^(?:double|int64_t) ([A-Z_]+) = 0', engine, re.M))
+        # The build-zone layout the native AI players read (FieldConstants) comes in as a list of its own.
+        layout = re.search(r'const char \*layout\[\] = \{([^}]*)\}', engine)
+        self.assertIsNotNone(layout, "the engine reads the build-zone layout")
+        wanted |= set(re.findall(r'"([A-Z_]+)"', layout.group(1)))
         self.assertTrue(wanted, "the engine declares its constants")
         self.assertEqual(wanted, handed, "native_constants() must hand over exactly the constants the engine uses")
 
