@@ -195,6 +195,8 @@ func as_strategist(version := STRATEGIST_VERSION) -> void:
 ## at 0.57 / 0.66 / 0.74 / 0.82 against ServerAI's 0.675 / 0.375 / 0.188 / 0.087, so between those; the later
 ## stages already matched (a stand-in wins 0-5% either way). Win times against both were alike, so the star
 ## time targets (SaveData.CAMPAIGN_TARGETS) stand.
+## Checked at these values (80 games a stage): 0.725 / 0.450 / 0.250 / 0.087 / 0.025 for stages 1-5, against
+## 0.725 / 0.45 / 0.225 / 0.075 / 0.025 the old stage AI gave.
 ## Per strategist version (a campaign replay is checked against the strengths of the version that played it).
 const CAMPAIGN_STRENGTH := {
 	1: [0.52, 0.70, 0.80, 0.90, 1.00, 1.10, 1.15, 1.25],
