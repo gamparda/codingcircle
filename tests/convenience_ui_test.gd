@@ -128,8 +128,9 @@ func run() -> void:
 	# --- Status card buttons: ✕ closes the selection, ◀ ▶ cycle a tap group.
 	var view = main.battle_view
 	var inspection = view.structure_inspection
+	main.local_model.resources[0] = 200.0
 	main.local_model.spawn_unit(0, String(main.battle_preset.units[0]))
-	main.local_model.spawn_unit(0, String(main.battle_preset.units[0]))
+	main.local_model.spawn_unit(0, String(main.battle_preset.units[1])) # another card: the same one waits out its cooldown
 	main._on_snapshot(main.local_model.snapshot())
 	await frames(2)
 	var units: Array = view.snapshot.get("units", [])

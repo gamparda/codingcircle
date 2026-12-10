@@ -9,6 +9,7 @@ const FORMAT := 1
 const DEFAULT_HZ := 30
 const MAX_COMMANDS := 20000
 const MAX_TICKS := 30 * 3600 * 2
+const LookaheadAI = preload("res://scripts/LookaheadAI.gd")
 ## Where replays live; tests point this at a scratch folder so they never touch real replays.
 static var save_dir := "user://replays"
 static var _last_saved_path := ""
@@ -168,6 +169,14 @@ static func valid(replay: Variant) -> bool:
 		return false
 	if not ai.is_empty() and (not _is_integer(ai.get("side")) or int(ai.side) not in [0, 1] or not _is_integer(ai.get("stage")) or int(ai.stage) < 1 or int(ai.stage) > 8):
 		return false
+	# The strategist (LookaheadAI) comes with its seed and every decision it made, played back instead of thought.
+	if ai.has("strategist") or ai.has("moves"):
+		if ai.size() != 4 or not _is_integer(ai.get("strategist")) or not ai.get("moves") is Array:
+			return false
+		if ai.moves.size() > int(result.ticks) / 15 + 2 or not ai.moves.all(func(move): return LookaheadAI.valid_move(move)):
+			return false
+	elif ai.size() > 2:
+		return false
 	var forced = replay.get("forced_end", {})
 	if not forced is Dictionary:
 		return false
@@ -188,7 +197,7 @@ static func valid(replay: Variant) -> bool:
 class Player extends RefCounted:
 	var replay: Dictionary
 	var model: BattleModel
-	var ai: ServerAI = null
+	var ai = null # ServerAI, or LookaheadAI playing its recorded decisions
 	var ticks := 0
 	var cursor := 0
 	var dt := 1.0 / 30.0
@@ -207,7 +216,12 @@ class Player extends RefCounted:
 			if setup.has("modifiers"):
 				model.modifiers[side] = setup.modifiers[side].duplicate(true)
 		var ai_info: Dictionary = source.get("ai", {})
-		if not ai_info.is_empty():
+		if ai_info.has("strategist"):
+			ai = LookaheadAI.new(int(ai_info.side), setup.unit_decks[int(ai_info.side)], int(ai_info.strategist))
+			ai.as_strategist()
+			ai.threaded = false
+			ai.script_moves = ai_info.moves
+		elif not ai_info.is_empty():
 			ai = ServerAI.new(int(ai_info.side), int(ai_info.stage))
 
 	func is_finished() -> bool:

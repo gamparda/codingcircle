@@ -50,11 +50,12 @@ static func _start_local_ai_battle(main, stage: int = 1, reuse_deck: bool = fals
 	if not main.campaign_mode and not main.practice.enemy_units.is_empty():
 		ai_units = main.practice.enemy_units; ai_structures = main.practice.enemy_structures
 	main.local_model.configure_deck(1, ai_units, ai_structures)
-	var strategist: bool = not main.campaign_mode and main.practice.opponent == "strategist"
+	# The strategist (LookaheadAI) is the campaign's opponent and practice's unless switched off there.
+	var strategist: bool = main.campaign_mode or main.practice.opponent == "strategist"
+	var strategist_seed := randi_range(1, 1 << 30)
 	if strategist:
-		# The strategist plays on the player's terms: the same growth, starting resources and base.
-		main.local_model.configure_campaign_growth(1, main.current_ai_stage - 1)
-		main.local_ai = LookaheadAI.new(1, ai_units, randi_range(1, 1 << 30))
+		LookaheadAI.prepare_side(main.local_model, 1, main.current_ai_stage, main.campaign_mode)
+		main.local_ai = LookaheadAI.new(1, ai_units, strategist_seed)
 		main.local_ai.as_strategist()
 	else:
 		main.local_model.resources[1] = min(BattleModel.MAX_RESOURCE, 35.0 + float(main.current_ai_stage) * 10.0)
@@ -70,18 +71,15 @@ static func _start_local_ai_battle(main, stage: int = 1, reuse_deck: bool = fals
 	main.local_recorder = null
 	# Campaign and plain practice battles are recorded; practice tools (speed, free resources, custom enemy deck) are not.
 	if (main.campaign_mode or not main.practice_used_tools) and not main.ai_smoke_mode:
+		var ai_info := {"side": 1, "stage": main.current_ai_stage}
 		if strategist:
-			# The strategist's moves are recorded like a player's: a replay plays them back without reading ahead.
-			main.local_recorder = BattleReplay.Recorder.new(main.local_model, BattleReplay.DEFAULT_HZ, {}, {"mode": "practice", "stage": main.current_ai_stage, "opponent": "strategist"})
-			var recorder = main.local_recorder
-			main.local_model.command_listener = func(side: int, command: String, kind: String, x: float) -> void:
-				if side != 1: return
-				match command:
-					"spawn": recorder.on_spawn(1, kind)
-					"place": recorder.on_place(1, kind, x)
-					"stance": recorder.on_stance(1, kind == "hold", x)
-		else:
-			main.local_recorder = BattleReplay.Recorder.new(main.local_model, BattleReplay.DEFAULT_HZ, {"side": 1, "stage": main.current_ai_stage}, {"mode": "campaign" if main.campaign_mode else "practice", "stage": main.current_ai_stage})
+			# Its decisions are kept as it makes them (the replay shares the log): a replay plays them back
+			# without reading ahead, and the server checks a sample of them by thinking them through itself.
+			main.local_ai.log_moves = true
+			ai_info.strategist = strategist_seed
+			ai_info.moves = main.local_ai.move_log
+		main.local_recorder = BattleReplay.Recorder.new(main.local_model, BattleReplay.DEFAULT_HZ, {}, {"mode": "campaign" if main.campaign_mode else "practice", "stage": main.current_ai_stage})
+		main.local_recorder.replay.ai = ai_info
 	main._on_snapshot(main.local_model.snapshot())
 
 ## Shared start for scripted experiments (ghost battle, what-if branch): a local battle that is never
@@ -130,6 +128,10 @@ static func _start_branch_battle(main, replay: Dictionary, tick: int) -> void:
 	if player.is_finished():
 		return
 	var opponent = player.ai if player.ai != null else GhostOpponent.new(replay, 1, false, player.ticks)
+	if opponent is LookaheadAI:
+		# The strategist stops playing its recorded decisions here and thinks for itself again.
+		opponent.script_moves = opponent.script_moves.slice(0, opponent.script_cursor)
+		opponent.threaded = true
 	var setup: Dictionary = replay.setup
 	var preset := {"name": Localization.text("되감기 실험"), "units": setup.unit_decks[0].duplicate(), "structures": setup.structure_decks[0].duplicate()}
 	player.model.drain_combat_events()

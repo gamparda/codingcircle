@@ -151,6 +151,19 @@ var threaded := false
 var _pending := {}
 var decisions := 0
 var decision_usec_total := 0
+## Playing a recorded battle back: the decisions to make, in order, instead of thinking (once they run out it
+## thinks again, as in a "what if" branch).
+var script_moves: Array = []
+var script_cursor := 0
+## With log_moves, every decision made, in order: what a replay keeps (replay.ai.moves).
+var log_moves := false
+var move_log: Array = []
+## Decision indexes to think through anyway while playing a script, compared with the scripted move: the
+## server's spot checks of a recorded battle. Any difference sets check_failed.
+var check_at := {}
+var check_failed := false
+var checks_done := 0
+var _decision_index := 0
 
 ## As the in-game opponent ("전략가"): thinks on a worker thread and acts 0.2 seconds (6 ticks at 30 Hz)
 ## after the moment it looked at, and gives hold/advance orders.
@@ -158,6 +171,35 @@ func as_strategist() -> void:
 	act_delay = 6
 	threaded = true
 	use_stance = true
+
+## The campaign strategist's units' health and damage, per stage: it plays as well from the first stage on, so
+## the early stages are made easier by weaker units and the last ones harder by stronger ones. Measured
+## (tools/campaign_curve.gd) to give a stand-in player about the win rates the stage AI with its bonuses gave.
+const CAMPAIGN_STRENGTH := [0.52, 0.70, 0.80, 0.90, 1.00, 1.10, 1.15, 1.25]
+
+## The strategist's side of a solo battle at `stage`: the growth the player has there, no income or base
+## bonuses; in the campaign its units have the stage's strength. The server builds a campaign battle the same way.
+static func prepare_side(model: BattleModel, ai_side: int, stage: int, campaign: bool) -> void:
+	model.configure_campaign_growth(ai_side, stage - 1)
+	if campaign:
+		var strength := float(CAMPAIGN_STRENGTH[clampi(stage, 1, 8) - 1])
+		model.modifiers[ai_side]["hp:all"] = strength
+		model.modifiers[ai_side]["damage:all"] = strength
+
+## Moves a replay may carry (replay.ai.moves).
+static func valid_move(move: Variant) -> bool:
+	if not move is Dictionary or not move.get("type") is String:
+		return false
+	match String(move.type):
+		"auto", "wait", "hold", "advance":
+			return move.size() == 1
+		"unit":
+			return move.size() == 2 and BattleModel.UNIT_STATS.has(move.get("kind"))
+		"save":
+			return move.size() in [2, 3] and move.get("kind") is String and (BattleModel.UNIT_STATS.has(move.kind) or BattleModel.STRUCTURE_STATS.has(move.kind)) and (move.size() == 2 or move.get("x") is float or move.get("x") is int)
+		"structure":
+			return move.size() == 3 and BattleModel.STRUCTURE_STATS.has(move.get("kind")) and (move.get("x") is float or move.get("x") is int)
+	return false
 
 func _init(ai_side: int, unit_deck: Array, ai_seed: int = 1) -> void:
 	side = ai_side
@@ -182,16 +224,34 @@ func update(model: BattleModel, delta: float) -> void:
 		if opponent_model == null:
 			opponent_model = OpponentModel.new(side)
 		opponent_model.observe(model)
+	var index := _decision_index
+	_decision_index += 1
+	var scripted = null
+	if script_cursor < script_moves.size():
+		scripted = script_moves[script_cursor]
+		script_cursor += 1
+	var think: bool = scripted == null or check_at.has(index)
 	if act_delay <= 0:
-		var started := Time.get_ticks_usec()
-		var move := choose(model)
-		_record(move, Time.get_ticks_usec() - started)
+		var move = scripted
+		var usec := 0
+		if think:
+			var started := Time.get_ticks_usec()
+			move = choose(model)
+			usec = Time.get_ticks_usec() - started
+			if scripted != null:
+				_compare(move, scripted)
+				move = scripted
+		_record(move, usec)
 		apply(model, move, base)
+		return
+	_pending = {"left": act_delay, "task": -1, "scripted": scripted}
+	if not think:
 		return
 	# The thinker works on copies made now, so nothing the battle does meanwhile changes its answer.
 	var thinker := thinker_copy()
 	var position := model.clone()
-	_pending = {"left": act_delay, "task": -1, "thinker": thinker, "position": position}
+	_pending.thinker = thinker
+	_pending.position = position
 	if threaded:
 		_pending.task = WorkerThreadPool.add_task(thinker._think.bind(position))
 	else:
@@ -203,12 +263,31 @@ func finish_thinking() -> Dictionary:
 		return {}
 	if int(_pending.task) >= 0:
 		WorkerThreadPool.wait_for_task_completion(int(_pending.task))
-	var thinker: LookaheadAI = _pending.thinker
+	var scripted = _pending.scripted
+	var move = scripted
+	var usec := 0
+	if _pending.has("thinker"):
+		var thinker: LookaheadAI = _pending.thinker
+		last_scores = thinker.last_scores
+		last_long_scores = thinker.last_long_scores
+		usec = thinker.last_decision_usec
+		if scripted != null:
+			_compare(thinker.last_move, scripted)
+		else:
+			move = thinker.last_move
 	_pending = {}
-	last_scores = thinker.last_scores
-	last_long_scores = thinker.last_long_scores
-	_record(thinker.last_move, thinker.last_decision_usec)
-	return thinker.last_move
+	_record(move, usec)
+	return move
+
+## True while a decision is being thought out on a worker thread (a caller that must not wait can come back).
+func busy() -> bool:
+	return not _pending.is_empty() and int(_pending.task) >= 0 and not WorkerThreadPool.is_task_completed(int(_pending.task))
+
+## A spot check: the move thought out now against the recorded one, as JSON (how a replay carries it).
+func _compare(move: Dictionary, scripted: Dictionary) -> void:
+	checks_done += 1
+	if JSON.stringify(JSON.parse_string(JSON.stringify(move)), "", true) != JSON.stringify(JSON.parse_string(JSON.stringify(scripted)), "", true):
+		check_failed = true
 
 ## A battle left mid-thought: the worker thread still uses the thinker and its copy, so wait for it.
 func _notification(what: int) -> void:
@@ -216,6 +295,8 @@ func _notification(what: int) -> void:
 		WorkerThreadPool.wait_for_task_completion(int(_pending.task))
 
 func _record(move: Dictionary, usec: int) -> void:
+	if log_moves:
+		move_log.append(move)
 	last_move = move
 	last_decision_usec = usec
 	decisions += 1
@@ -232,7 +313,7 @@ func _think(position: BattleModel) -> void:
 func thinker_copy() -> LookaheadAI:
 	var thinker: LookaheadAI = get_script().new(side, deck, seed_value)
 	for property in get_property_list():
-		if not property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE or property.name in ["base", "_pending", "opponent_model", "last_scores", "last_long_scores", "last_move"]:
+		if not property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE or property.name in ["base", "_pending", "opponent_model", "last_scores", "last_long_scores", "last_move", "script_moves", "move_log", "check_at"]:
 			continue
 		var value = get(property.name)
 		thinker.set(property.name, value.duplicate(true) if value is Array or value is Dictionary else value)
@@ -307,7 +388,9 @@ func candidates(model: BattleModel) -> Array:
 			if float(model.resources[side]) < cost and cost <= model.resource_capacity(side) and (float(BattleModel.UNIT_STATS[kind].damage) > 0.0 or base.tactics._unit_score(String(kind), state) > useless_score):
 				moves.append({"type": "save", "kind": String(kind)})
 	for kind in model.structure_decks[side]:
-		for x in spots(model, String(kind)):
+		for spot in spots(model, String(kind)):
+			# Whole pixels: a recorded move's x comes back from JSON exactly.
+			var x := roundf(float(spot))
 			var error := model.structure_placement_error(side, String(kind), x)
 			if error.is_empty():
 				moves.append({"type": "structure", "kind": String(kind), "x": x})

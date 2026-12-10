@@ -35,7 +35,7 @@ func run() -> void:
 	main.save_data=load("res://scripts/SaveData.gd").default_data()
 	main.save_data.tutorial_completed=true
 	main.campaign_mode=false
-	main._start_local_ai_battle(1)
+	main.practice.opponent = "server"; main._start_local_ai_battle(1)
 	main.set_process(false)
 	await process_frame
 	main._on_snapshot(main.local_model.snapshot())
@@ -48,7 +48,7 @@ func run() -> void:
 	var legacy: Dictionary=main.local_model.snapshot(); legacy.erase("base_max_hp")
 	main._on_snapshot(legacy)
 	check(main.red_hp_label.text=="250 / 500", "old-server snapshots retain a safe 500 fallback")
-	main._start_local_ai_battle(8)
+	main.practice.opponent = "server"; main._start_local_ai_battle(8)
 	main.set_process(false)
 	await process_frame
 	main._on_snapshot(main.local_model.snapshot())
@@ -64,7 +64,7 @@ func run() -> void:
 		DirAccess.make_dir_recursive_absolute(capture_dir)
 		await RenderingServer.frame_post_draw
 		get_root().get_texture().get_image().save_png(capture_dir.path_join("concise-deck.png"))
-		main._start_local_ai_battle(1); main.set_process(false)
+		main.practice.opponent = "server"; main._start_local_ai_battle(1); main.set_process(false)
 		for frame in 3: await process_frame
 		main._on_snapshot(main.local_model.snapshot())
 		await RenderingServer.frame_post_draw

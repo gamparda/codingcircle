@@ -93,10 +93,14 @@ func _campaign_replay() -> Dictionary:
 	model.configure_campaign_growth(0, 8)
 	model.configure_deck(0, ["shield", "swordsman", "archer", "berserker"], ["wall", "turret", "generator", "swamp"])
 	model.configure_deck(1, ServerAI.stage_unit_deck(1), ServerAI.stage_structure_deck(1))
-	model.resources[1] = minf(BattleModel.MAX_RESOURCE, 45.0)
-	model.configure_base_health(1, 320.0)
-	var ai := ServerAI.new(1, 1)
-	var recorder := BattleReplay.Recorder.new(model, BattleReplay.DEFAULT_HZ, {"side": 1, "stage": 1}, {"mode": "campaign", "stage": 1})
+	var Strategist = load("res://scripts/LookaheadAI.gd")
+	Strategist.prepare_side(model, 1, 1, true)
+	var ai = Strategist.new(1, ServerAI.stage_unit_deck(1), 77)
+	ai.as_strategist()
+	ai.threaded = false
+	ai.log_moves = true
+	var recorder := BattleReplay.Recorder.new(model, BattleReplay.DEFAULT_HZ, {}, {"mode": "campaign", "stage": 1})
+	recorder.replay.ai = {"side": 1, "stage": 1, "strategist": 77, "moves": ai.move_log}
 	var order := ["shield", "swordsman", "archer", "berserker"]
 	var step := 0
 	while model.winner == -1 and recorder.ticks < 30 * 600:

@@ -6,7 +6,7 @@ var enemy_units: Array = []
 var enemy_structures: Array = []
 ## The opponent: "server" (the stage's ServerAI, with its stat and income bonuses) or "strategist" (LookaheadAI:
 ## reads ahead, no bonuses, the same growth as the player).
-var opponent := "server"
+var opponent := "strategist"
 const SPEEDS := [0.5,1.0,2.0,4.0]
 func cycle_speed() -> void:
 	speed = SPEEDS[(SPEEDS.find(speed)+1)%SPEEDS.size()]

@@ -10,6 +10,10 @@ const DailyChallenge = preload("res://scripts/DailyChallenge.gd")
 const WaveDirector = preload("res://scripts/run/WaveDirector.gd")
 const ServerStats = preload("res://scripts/ServerStats.gd")
 const Progression = preload("res://scripts/accounts/Progression.gd")
+const LookaheadAI = preload("res://scripts/LookaheadAI.gd")
+## A campaign battle's opponent is the strategist; its recorded decisions are played back, and this many of
+## them, picked at random here, are thought through again (on a worker thread) and must come out the same.
+const SPOT_CHECKS := 24
 
 const KINDS := ["campaign", "daily", "endless"]
 ## Upload size limit (characters of JSON).
@@ -85,8 +89,7 @@ func _prepare_battle(replay: Variant) -> void:
 		expected.configure_campaign_growth(0, int(setup.campaign_levels[0]))
 		expected.configure_deck(0, setup.unit_decks[0], setup.structure_decks[0])
 		expected.configure_deck(1, ServerAI.stage_unit_deck(stage), ServerAI.stage_structure_deck(stage))
-		expected.resources[1] = minf(BattleModel.MAX_RESOURCE, 35.0 + float(stage) * 10.0)
-		expected.configure_base_health(1, 300.0 + float(stage) * 20.0)
+		LookaheadAI.prepare_side(expected, 1, stage, true)
 	else:
 		if String(meta.get("mode", "")) != "daily" or String(meta.get("ruleset", "")) != ServerStats.ruleset_id():
 			_fail("invalid"); return
@@ -100,21 +103,37 @@ func _prepare_battle(replay: Variant) -> void:
 		expected = built.model
 		stage = int(built.stage)
 		_state.day = ("w" if period == "weekly" else "") + key
-	if _canonical(replay.get("ai", {})) != _canonical({"side": 1, "stage": stage}):
+	var ai: Dictionary = replay.get("ai", {})
+	var told := {"side": ai.get("side"), "stage": ai.get("stage")}
+	if _canonical(told) != _canonical({"side": 1, "stage": stage}) or ai.has("strategist") != (kind == "campaign"):
 		_fail("mismatch"); return
 	if _canonical(replay.setup) != _canonical(BattleReplay.Recorder.new(expected, BattleReplay.DEFAULT_HZ).replay.setup) or int(replay.hz) != BattleReplay.DEFAULT_HZ:
 		_fail("mismatch"); return
 	if replay.commands.any(func(entry): return int(entry.s) != 0):
 		_fail("mismatch"); return
 	_state.player = BattleReplay.Player.new(replay)
+	if kind == "campaign":
+		var strategist = _state.player.ai
+		strategist.threaded = true
+		var count: int = ai.moves.size()
+		var random := RandomNumberGenerator.new()
+		random.randomize()
+		for i in mini(SPOT_CHECKS, count):
+			strategist.check_at[random.randi_range(0, count - 1)] = true
 	_state.stage = stage
 	_state.replay = replay
 	_steps = _battle_step
 
 func _battle_step() -> bool:
 	var player = _state.player
+	if player.ai is LookaheadAI and player.ai.busy():
+		return true # a spot check is being thought out
 	if player.step():
 		return true
+	if player.ai is LookaheadAI:
+		player.ai.finish_thinking()
+		if player.ai.check_failed:
+			_fail("mismatch"); return false
 	var played: Dictionary = player.summary()
 	var recorded: Dictionary = _state.replay.result
 	if String(played.state_hash) != String(recorded.state_hash) or int(played.winner) != int(recorded.winner):
