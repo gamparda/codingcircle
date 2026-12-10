@@ -120,6 +120,13 @@ func _test_pressure() -> void:
 	for i in int(4.0 / DT):
 		model.tick(DT)
 	var lost := start - float(model.base_hp[1])
+	# The battle screen's reading of it (BattleModel.pressure_state) agrees with what the engine does.
+	var shown: Dictionary = BattleModel.pressure_state(model.snapshot())
+	var before := float(model.base_hp[1])
+	model.tick(DT)
+	var drained := (before - float(model.base_hp[1])) / DT
+	check(float(shown.drain[0]) == 0.0 and float(shown.depth[0]) > 0.0 and absf(float(shown.drain[1]) - drained) < 0.6, "the screen shows the drain the engine applies (%.2f vs %.2f a second)" % [float(shown.drain[1]), drained])
+	check(float(BattleModel.pressure_state({"units": [{"side": 0, "x": 1200.0, "hp": 1.0}], "shelter": [1.0, 0.0]}).drain[1]) == 0.0, "no pressure is shown in endless defense")
 	check(lost > 0.0 and lost < BattleModel.TERRITORY_PRESSURE * 4.0, "past the middle the enemy base wears down, less than the full rate (lost %.2f)" % lost)
 	var off := _model()
 	off.configure_modifiers(0, {"pressure": 0.0})

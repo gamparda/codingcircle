@@ -115,6 +115,14 @@ func run() -> void:
 	preload("res://scripts/screens/BattleStance.gd").order(main, true, BattleModel.BLUE_BUILD_MIN + 150.0)
 	await wait(90)
 	await shot("14b_battle_hold")
+	# Territory pressure: blue pushes past the middle (resources topped up so the army keeps coming).
+	preload("res://scripts/screens/BattleStance.gd").order(main, false, NAN)
+	for i in 90:
+		main.local_model.resources[0] = 400.0
+		for kind in main.battle_preset.units:
+			main.local_model.spawn_unit(0, String(kind))
+		await wait(20)
+	await shot("14c_battle_pressure")
 	main._toggle_practice_pause()
 	await shot("15_pause")
 	main._resume_local_battle()

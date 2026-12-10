@@ -432,6 +432,22 @@ static func _create_hp_card(main, parent: Control, position_value: Vector2, side
 	hp_bar.max_value = BattleModel.BASE_MAX_HP
 	hp_bar.value = BattleModel.BASE_MAX_HP
 	inner.add_child(hp_bar)
+	# Territory pressure on this base: how fast it is losing health, over the right end of its bar.
+	var pressure := Label.new()
+	pressure.name = "BasePressure%d" % side
+	pressure.position = Vector2(204, 31)
+	pressure.size = Vector2(196, 22)
+	pressure.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	pressure.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	pressure.add_theme_font_size_override("font_size", 13)
+	pressure.add_theme_color_override("font_color", Color("#ffcf8a"))
+	pressure.add_theme_color_override("font_outline_color", Color(0.03, 0.03, 0.06, 0.95))
+	pressure.add_theme_constant_override("outline_size", 5)
+	pressure.tooltip_text = Localization.text("영토 압박: 상대 군대가 전장 한가운데를 넘어 들어와 있는 동안 기지 체력이 깎입니다. 깊이 들어올수록 빨라집니다.")
+	pressure.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pressure.visible = false
+	inner.add_child(pressure)
+	main.pressure_labels[side] = pressure
 	# The entire base card is a touch target; keep its health display underneath.
 	var details := Button.new()
 	details.name = "ArmyDetails%d" % side

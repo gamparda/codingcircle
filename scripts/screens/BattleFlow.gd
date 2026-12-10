@@ -323,6 +323,13 @@ static func _on_snapshot(main, data: Dictionary) -> void:
 	main.red_hp_bar.value = float(bases[1])
 	main.blue_hp_label.text = "%d / %d" % [int(bases[0]), int(maxima[0])]
 	main.red_hp_label.text = "%d / %d" % [int(bases[1]), int(maxima[1])]
+	var drain: Array = BattleModel.pressure_state(data).drain
+	for side in main.pressure_labels:
+		var label = main.pressure_labels[side]
+		if is_instance_valid(label):
+			var rate := float(drain[int(side)])
+			label.visible = rate >= 0.5
+			label.text = Localization.text("▼ 압박 -%.0f/초") % rate if rate >= 0.5 else ""
 	var elapsed_seconds := int(data.get("elapsed", 0.0))
 	if main.local_ai_mode and not main.endless_run.is_empty():
 		elapsed_seconds += int(main.endless_run.get("seconds_before", 0.0)) # the whole run, across resumes

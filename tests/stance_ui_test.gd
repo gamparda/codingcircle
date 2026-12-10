@@ -70,6 +70,19 @@ func run() -> void:
 	await process_frame
 	check(main.local_model.holding[0] and absf(float(main.local_model.hold_lines[0]) - target_x) < 3.0, "H holds again at the dragged line")
 	check(main.local_recorder == null or main.local_recorder.replay.commands.filter(func(entry): return String(entry.c) == "stance").size() == 4, "every order is recorded")
+	# Territory pressure on the screen: the enemy base card shows its drain, the field paints the held ground.
+	main.local_model.resources[0] = 200.0
+	main.local_model.spawn_unit(0, String(main.battle_preset.units[0]))
+	var pressed: Dictionary = main.local_model.snapshot()
+	var runner: Dictionary = pressed.units.filter(func(unit): return int(unit.side) == 0)[0].duplicate()
+	runner.x = BattleModel.FIELD_RIGHT - 200.0 # as if it had marched deep into enemy ground
+	pressed.units = [runner]
+	main._on_snapshot(pressed) # checked at once: the next frame's own snapshot replaces it
+	var enemy_card := main.pressure_labels.get(1) as Label
+	var own_card := main.pressure_labels.get(0) as Label
+	check(enemy_card != null and enemy_card.visible and enemy_card.text.contains("압박"), "the pressed base's card shows the pressure (%s)" % (enemy_card.text if enemy_card != null else "none"))
+	check(own_card != null and not own_card.visible, "the other base's card shows none")
+	check(float(view.pressure.depth[0]) > 0.0, "the battle view reads the held ground")
 	_finish(main)
 
 func _finish(main) -> void:

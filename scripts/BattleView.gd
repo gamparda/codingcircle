@@ -156,6 +156,13 @@ var selected_structure := "":
 var mouse_position := Vector2.ZERO
 var animation_time := 0.0
 var visual_events: Array = []
+## Territory pressure now (BattleModel.pressure_state of the snapshot) and the health each base has lost to it
+## since its last number: every PRESSURE_TICK seconds of pressure the loss floats up from that base.
+var pressure := {"drain": [0.0, 0.0], "fronts": [-INF, INF], "depth": [0.0, 0.0]}
+var pressure_lost := [0.0, 0.0]
+var pressure_time := [0.0, 0.0]
+const PRESSURE_TICK := 1.0
+const PRESSURE_COLOR := Color("#ffb35c")
 var damage_lane_cursor := 0
 const MAX_VISUAL_EVENTS := 96
 ## Above this many units the field drops per-unit decorations (glow, status words, buff pips): with hundreds
@@ -296,8 +303,10 @@ func set_snapshot(data: Dictionary) -> void:
 		walk_times.clear()
 		visual_events.clear()
 		last_unit_x.clear()
+	var step := clampf(float(data.get("elapsed", 0.0)) - float(snapshot.get("elapsed", 0.0)), 0.0, 0.5)
 	snapshot = data
 	snapshot_age = 0.0
+	_track_pressure(step)
 	motion.enabled = interpolate_positions
 	motion.ingest(data.get("units", []), float(data.get("elapsed", 0.0)))
 	var positions := {}
@@ -606,6 +615,8 @@ func _draw() -> void:
 	_draw_pressure(lane_y)
 	_draw_base(world_to_screen_x(BattleModel.FIELD_LEFT), lane_y, 0)
 	_draw_base(world_to_screen_x(BattleModel.FIELD_RIGHT), lane_y, 1)
+	_draw_pressured_base(world_to_screen_x(BattleModel.FIELD_LEFT), lane_y, 0)
+	_draw_pressured_base(world_to_screen_x(BattleModel.FIELD_RIGHT), lane_y, 1)
 	var shelter = snapshot.get("shelter", [])
 	if shelter is Array and shelter.size() == 2:
 		for world_side in 2:
@@ -691,32 +702,85 @@ func _draw_ground(lane_y: float) -> void:
 	_disc(Vector2(size.x * 0.5, lane_y + 12.0), 6.0, Color(0.5, 0.56, 0.78, 0.30))
 	_disc(Vector2(size.x * 0.5, lane_y + 12.0), 3.0, Color("#aab4d2"))
 
-## Territory pressure (BattleModel.TERRITORY_PRESSURE): ground taken past the middle glows in the taker's
-## colour, brighter the deeper it reaches, while the enemy base loses health for it.
+## Territory pressure (BattleModel.TERRITORY_PRESSURE): the ground a side holds past the middle is painted in
+## its colour, stronger the deeper it reaches, with chevrons marching toward the enemy base and a glowing edge at
+## the front; the middle marker lights up while anyone presses.
 func _draw_pressure(lane_y: float) -> void:
-	var shelter = snapshot.get("shelter", [])
-	if shelter is Array and shelter.size() == 2 and (float(shelter[0]) > 0.0 or float(shelter[1]) > 0.0):
-		return
 	var middle := (BattleModel.FIELD_LEFT + BattleModel.FIELD_RIGHT) * 0.5
-	var half := (BattleModel.FIELD_RIGHT - BattleModel.FIELD_LEFT) * 0.5
-	var fronts := [-INF, INF]
-	for unit in snapshot.get("units", []):
-		if float(unit.get("hp", 0.0)) <= 0.0:
-			continue
-		var x := float(unit.x)
-		if int(unit.side) == 0: fronts[0] = maxf(float(fronts[0]), x)
-		else: fronts[1] = minf(float(fronts[1]), x)
-	var pulse := 0.75 + 0.25 * sin(animation_time * 4.0)
+	var mid_x := world_to_screen_x(middle)
+	var top := lane_y - 22.0
+	var bottom := lane_y + 40.0
+	var pulse := 0.8 + 0.2 * sin(animation_time * 4.0)
 	for world_side in 2:
-		var front := float(fronts[world_side])
-		var depth := (front - middle) / half if world_side == 0 else (middle - front) / half
-		if not is_finite(front) or depth <= 0.0:
+		var depth := float(pressure.depth[world_side])
+		if depth <= 0.0:
 			continue
 		var color := BLUE if display_side(world_side) == 0 else RED
-		var a := world_to_screen_x(middle)
-		var b := world_to_screen_x(front)
-		draw_rect(Rect2(minf(a, b), lane_y + 2.0, absf(b - a), 14.0), Color(color, (0.10 + 0.22 * minf(depth, 1.0)) * pulse))
-		draw_line(Vector2(b, lane_y - 4.0), Vector2(b, lane_y + 20.0), Color(color, 0.7 * pulse), 2.0)
+		var front_x := world_to_screen_x(float(pressure.fronts[world_side]))
+		var strength := 0.16 + 0.30 * depth
+		var clear := Color(color, 0.0)
+		var held := Color(color, strength * pulse)
+		# The held ground: fading in from the middle, strongest at the front.
+		draw_polygon(PackedVector2Array([Vector2(mid_x, top), Vector2(front_x, top), Vector2(front_x, bottom), Vector2(mid_x, bottom)]),
+			PackedColorArray([clear, held, held, clear]))
+		# Chevrons marching toward the enemy base.
+		var toward := signf(front_x - mid_x)
+		var span := absf(front_x - mid_x)
+		var spacing := 34.0
+		var shift := fposmod(animation_time * 40.0, spacing)
+		var count := int(span / spacing)
+		for i in count + 1:
+			var along := float(i) * spacing + shift
+			if along > span - 6.0:
+				break
+			var cx := mid_x + toward * along
+			var fade := clampf(along / maxf(span, 1.0), 0.0, 1.0)
+			var tip := Vector2(cx + toward * 7.0, lane_y + 22.0)
+			var chevron := Color(color.lightened(0.35), (0.25 + 0.5 * fade) * pulse)
+			draw_polyline(PackedVector2Array([Vector2(cx - toward * 3.0, lane_y + 14.0), tip, Vector2(cx - toward * 3.0, lane_y + 30.0)]), chevron, 3.0)
+		# The front edge: a light curtain where the army has reached.
+		_disc(Vector2(front_x, lane_y + 10.0), 26.0, Color(color, 0.22 * pulse))
+		draw_line(Vector2(front_x, top - 10.0), Vector2(front_x, bottom), Color(color.lightened(0.4), 0.85 * pulse), 3.0)
+	if float(pressure.depth[0]) > 0.0 or float(pressure.depth[1]) > 0.0:
+		var pressing := 0 if float(pressure.depth[0]) >= float(pressure.depth[1]) else 1
+		var marker := BLUE if display_side(pressing) == 0 else RED
+		_disc(Vector2(mid_x, lane_y + 12.0), 14.0, Color(marker, 0.35 * pulse))
+		_disc(Vector2(mid_x, lane_y + 12.0), 5.0, marker.lightened(0.3))
+
+## Health lost to pressure, per base: accumulated each snapshot and floated up as one number a second.
+func _track_pressure(step: float) -> void:
+	pressure = BattleModel.pressure_state(snapshot)
+	for base in 2:
+		var drain := float(pressure.drain[base])
+		if drain <= 0.0:
+			pressure_lost[base] = 0.0
+			pressure_time[base] = 0.0
+			continue
+		pressure_lost[base] += drain * step
+		pressure_time[base] += step
+		if pressure_time[base] >= PRESSURE_TICK:
+			var x := BattleModel.FIELD_LEFT if base == 0 else BattleModel.FIELD_RIGHT
+			visual_events.append({"type": "PRESSURE", "x": x + (60.0 if base == 0 else -60.0), "amount": float(pressure_lost[base]), "life": 1.0})
+			if visual_events.size() > MAX_VISUAL_EVENTS: visual_events.pop_front()
+			pressure_lost[base] = 0.0
+			pressure_time[base] = 0.0
+
+## A base under pressure: embers rise from it and it flushes in the presser's colour.
+func _draw_pressured_base(x: float, lane_y: float, base: int) -> void:
+	var drain := float(pressure.drain[base])
+	if drain <= 0.0 or not show_battle_effects:
+		return
+	var presser := 1 - base
+	var color := BLUE if display_side(presser) == 0 else RED
+	var heat := clampf(drain / BattleModel.TERRITORY_PRESSURE, 0.2, 1.0)
+	_disc(Vector2(x, lane_y - 60.0), 90.0, Color(PRESSURE_COLOR, 0.10 * heat * (0.7 + 0.3 * sin(animation_time * 6.0))))
+	for i in 7:
+		var phase := float(i) * 1.7
+		var rise := fposmod(animation_time * (0.55 + 0.08 * float(i)) + phase * 0.13, 1.0)
+		var px := x + sin(phase * 3.1) * 46.0 + sin(animation_time * 2.0 + phase) * 6.0
+		var py := lane_y - 20.0 - rise * 150.0
+		var alpha := (1.0 - rise) * 0.85 * heat * effect_intensity
+		_disc(Vector2(px, py), 3.5 + 2.0 * (1.0 - rise), Color(PRESSURE_COLOR.lerp(color, 0.25), alpha))
 
 func _draw_base(x: float, lane_y: float, world_side: int) -> void:
 	var side := display_side(world_side)
@@ -1098,6 +1162,15 @@ func _draw_combat_events(scale_x: float, lane_y: float) -> void:
 					_disc(Vector2(x + spread, lane_y - 6.0 - float(puff % 2) * 5.0), 7.0 + (1.0 - life) * 9.0, Color(0.72, 0.66, 0.58, life * 0.55 * effect_intensity))
 			elif event_type == "JUMP":
 				draw_arc(Vector2(x, lane_y - 28.0), 34.0, PI, TAU, 24, Color(1.0, 0.82, 0.32, life), 4.0)
+		if show_damage_numbers and event_type == "PRESSURE":
+			# Health the base lost to territory pressure this last second, with its cause.
+			var lost := maxi(1, roundi(float(event.get("amount", 0.0))))
+			var fade := clampf(life * 2.0, 0.0, 1.0)
+			var pressure_text := Localization.text("압박 -%d") % lost
+			var pressure_font: Font = preload("res://assets/fonts/BlackHanSans-Regular.ttf")
+			var at := Vector2(x - 34.0, lane_y - 150.0 - (1.0 - life) * 40.0)
+			draw_string_outline(pressure_font, at, pressure_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 5, Color(0.02, 0.03, 0.07, fade * 0.9))
+			draw_string(pressure_font, at, pressure_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(PRESSURE_COLOR, fade))
 		if show_damage_numbers and event_type in ["DAMAGE", "HEAL", "BASE_HIT"]:
 			var amount := int(event.get("amount", 0))
 			var text := "+%d" % amount if event_type == "HEAL" else "-%d" % amount

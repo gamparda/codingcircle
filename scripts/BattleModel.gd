@@ -153,6 +153,31 @@ const FORMATION_RANGED_MAX := 160.0
 ## pays off even against a defense that cannot be broken outright. Not in endless defense. The "pressure"
 ## modifier replaces it for one side.
 const TERRITORY_PRESSURE := 10.0
+
+## From a snapshot, what territory pressure does now (as the engine works it out, at the standard rate):
+## {"drain": [health a second base 0 loses, base 1 loses], "fronts": [blue's foremost x or -INF, red's or INF],
+## "depth": [how deep each side reaches past the middle, 0..1]}. For the battle screen.
+static func pressure_state(snapshot: Dictionary) -> Dictionary:
+	var state := {"drain": [0.0, 0.0], "fronts": [-INF, INF], "depth": [0.0, 0.0]}
+	var shelter = snapshot.get("shelter", [])
+	if (shelter is Array and shelter.size() == 2 and (float(shelter[0]) > 0.0 or float(shelter[1]) > 0.0)) or int(snapshot.get("winner", -1)) != -1:
+		return state
+	for unit in snapshot.get("units", []):
+		if float(unit.get("hp", 0.0)) <= 0.0:
+			continue
+		var x := float(unit.get("x", 0.0))
+		if int(unit.get("side", 0)) == 0: state.fronts[0] = maxf(float(state.fronts[0]), x)
+		else: state.fronts[1] = minf(float(state.fronts[1]), x)
+	var middle := (FIELD_LEFT + FIELD_RIGHT) * 0.5
+	var half := (FIELD_RIGHT - FIELD_LEFT) * 0.5
+	for side in 2:
+		var front := float(state.fronts[side])
+		if not is_finite(front):
+			continue
+		var depth := clampf(((front - middle) if side == 0 else (middle - front)) / half, 0.0, 1.0)
+		state.depth[side] = depth
+		state.drain[1 - side] = TERRITORY_PRESSURE * depth
+	return state
 ## The battle rules live only in the native engine (native/src, class BattleCore). A library is used only when
 ## it was built from the engine source this game data expects: its rules_hash() equals BattleRulesHash.HASH (a
 ## hash of that source, tools/update_rules_hash.py). Rule changes ship as a new library the updater downloads
