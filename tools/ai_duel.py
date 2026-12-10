@@ -50,7 +50,13 @@ def main() -> int:
         for line in output.splitlines():
             parts = line.split()
             if parts[:1] == ["GAME"]:
-                games[int(parts[1])] = {"scenario": parts[2], "side": parts[3], "result": parts[4]}
+                game = {"scenario": parts[2], "side": parts[3], "result": parts[4]}
+                for part in parts[5:]:
+                    if part.startswith("t="):
+                        game["seconds"] = float(part[2:])
+                    elif part.startswith("bases="):
+                        game["bases"] = [int(v) for v in part[6:].split("/")]
+                games[int(parts[1])] = game
             elif parts[:1] == ["RECORD"]:
                 fields = dict(p.split("=") for p in parts[1:])
                 decisions += int(fields["decisions"])

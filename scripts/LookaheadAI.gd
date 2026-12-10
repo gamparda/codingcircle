@@ -53,6 +53,9 @@ var save_plans := true
 ## each: 0.806 / 0.820 against AutoPlayer (weighted / cycle) and 0.198 against ServerAI stage 5, against
 ## 0.754 / 0.769 and 0.180 saving up for units only (paired: 133 games better, 58 worse), for 37 ms a decision.
 var save_structures := true
+## Stance moves: "hold" (the army waits in formation at its hold line) and "advance" (BattleModel.set_stance),
+## whichever is not the stance now.
+var use_stance := false
 ## More places tried for structures: the middle of its zone and the back of it, besides the spots near the
 ## fighting.
 var extra_spots := false
@@ -223,6 +226,8 @@ func candidates(model: BattleModel) -> Array:
 			# a third bomber or a fourth necromancer are guesses reading ahead does better.)
 			if float(BattleModel.UNIT_STATS[kind].damage) > 0.0 or base.tactics._unit_score(String(kind), state) > useless_score:
 				moves.append({"type": "unit", "kind": String(kind)})
+	if use_stance:
+		moves.append({"type": "advance" if bool(model.holding[side]) else "hold"})
 	if save_plans:
 		for kind in model.unit_decks[side]:
 			var cost := model.unit_cost(side, String(kind))
@@ -281,6 +286,8 @@ func apply(model: BattleModel, move: Dictionary, player: AutoPlayer) -> bool:
 			return model.spawn_unit(side, String(move.kind))
 		"structure":
 			return model.place_structure(side, String(move.kind), float(move.x))
+		"hold", "advance":
+			model.set_stance(side, move.type == "hold")
 		"auto":
 			player.timer = 0.0
 			player.update(model, 0.0)

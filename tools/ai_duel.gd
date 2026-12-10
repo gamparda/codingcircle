@@ -13,6 +13,10 @@ extends SceneTree
 ##                                    (lists comma-separated: --ai.opponent_styles=weighted,cycle)
 ##     --opp.<setting>=V              the same for a lookahead opponent
 ##     --seeds=K  --first-seed=N (seeds N..N+K-1, default 0)  --max-seconds=S  --shard=I/N  --only=<scenario>
+##     --pool=golden|random           the matchups: the golden corpus's, or --matchups=N random ones (4 units and
+##                                    4 structures a side, drawn from every card with a fixed seed)   [golden]
+##     --rule.<field>=V               sets a BattleModel field before the battle (a rule being tried out)
+##     --mod.<key>=V                  sets a modifier for both sides (BattleModel.modifiers), e.g. --mod.bounty=0.25
 ## Games are numbered in a fixed order; --shard=I/N plays every Nth from I.
 
 const AutoPlayer = preload("res://scripts/AutoPlayer.gd")
@@ -45,6 +49,46 @@ func lookahead(side: int, deck: Array, seed_value: int, prefix: String):
 				_: ai.set(setting, float(text))
 	return ai
 
+## The matchups to play: the golden corpus's, or random decks (--pool=random --matchups=N).
+func matchups() -> Array:
+	if arg("pool", "golden") != "random":
+		return GoldenBattles.scenarios()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261210
+	var units: Array = BattleModel.UNIT_STATS.keys()
+	var structures: Array = BattleModel.STRUCTURE_STATS.keys()
+	var result: Array = []
+	for index in int(arg("matchups", "40")):
+		result.append({"name": "r%d" % index, "a": draw(rng, units), "b": draw(rng, units), "ta": draw(rng, structures), "tb": draw(rng, structures), "seed": 1000 + index * 7})
+	return result
+
+func draw(rng: RandomNumberGenerator, cards: Array) -> Array:
+	var pool := cards.duplicate()
+	var hand: Array = []
+	for i in BattleModel.DECK_SIZE:
+		hand.append(pool.pop_at(rng.randi_range(0, pool.size() - 1)))
+	return hand
+
+## Every --rule.<field>=V: a BattleModel field set before the battle; every --mod.<key>=V: a modifier for both.
+func apply_rules(model: BattleModel) -> void:
+	for value in OS.get_cmdline_user_args():
+		if value.begins_with("--mod.") and value.contains("="):
+			for s in 2:
+				var mods: Dictionary = model.modifiers[s].duplicate()
+				mods[value.substr(6).get_slice("=", 0)] = float(value.get_slice("=", 1))
+				model.configure_modifiers(s, mods)
+		if value.begins_with("--rule.") and value.contains("="):
+			var field := value.substr(7).get_slice("=", 0)
+			if not field in model:
+				printerr("unknown rule: " + field)
+				quit(1)
+				return
+			var text := value.get_slice("=", 1)
+			match typeof(model.get(field)):
+				TYPE_BOOL: model.set(field, text in ["1", "true", "yes"])
+				TYPE_INT: model.set(field, int(text))
+				_: model.set(field, float(text))
+
 func player(kind: String, side: int, deck: Array, seed_value: int, prefix: String):
 	match kind:
 		"lookahead": return lookahead(side, deck, seed_value, prefix)
@@ -68,7 +112,7 @@ func _init() -> void:
 	var max_seconds := float(arg("max-seconds", "300"))
 	var only := arg("only", "")
 	var games: Array = []
-	for scenario in GoldenBattles.scenarios():
+	for scenario in matchups():
 		if scenario.has("b") and (only.is_empty() or scenario.name == only):
 			for seed_offset in seeds:
 				for side in 2:
@@ -87,6 +131,7 @@ func _init() -> void:
 		var model := BattleModel.new()
 		for s in 2:
 			model.configure_deck(s, decks[s], tactics[s])
+		apply_rules(model)
 		var tested = player(arg("player", "lookahead"), side, decks[side], int(game.seed), "ai")
 		var opponent = player(arg("opponent", "auto"), 1 - side, decks[1 - side], int(game.seed) + 1, "opp")
 		if tested == null or opponent == null:

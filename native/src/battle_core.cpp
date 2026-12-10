@@ -1911,6 +1911,19 @@ void Tick::run() {
 	}
 	for (auto &move : pending_moves) U()[move.first].x = move.second;
 	for (auto &jump : pending_blinks) blink(jump.first, jump.second);
+	// Territory pressure (the "pressure" modifier, damage per second): while a side's foremost unit is past the
+	// middle of the field, the enemy base wears down, at the full rate with that unit at the enemy's edge.
+	for (int side = 0; side < 2; side++) {
+		double pressure = double(modifier(side, "pressure", 0.0));
+		int front = fronts[side];
+		if (pressure <= 0.0 || front < 0 || front >= int(U().size()) || U()[front].hp <= 0.0) continue;
+		double progress = (U()[front].x - FIELD_LEFT) / (FIELD_RIGHT - FIELD_LEFT);
+		if (side == 1) progress = 1.0 - progress;
+		double depth = (progress - 0.5) / 0.5;
+		int64_t enemy_side = 1 - side;
+		if (depth <= 0.0 || bool(invulnerable_bases[enemy_side])) continue;
+		base_hp[enemy_side] = gd_maxf(0.0, double(base_hp[enemy_side]) - pressure * depth * delta);
+	}
 	if (double(base_hp[0]) <= 0.0 || double(base_hp[1]) <= 0.0) {
 		winner = (double(base_hp[0]) <= 0.0 && double(base_hp[1]) <= 0.0) ? 2 : (double(base_hp[0]) <= 0.0 ? 1 : 0);
 	}
@@ -1944,6 +1957,13 @@ void Tick::run() {
 			harvest_soul(i);
 			remember_fallen(U()[i]);
 			const KindInfo &victim = K(U()[i].kind);
+			// A kill bounty (the "bounty" modifier): the killing side gets that share of the fallen unit's cost.
+			int64_t killer = 1 - U()[i].side;
+			double bounty = double(modifier(killer, "bounty", 0.0));
+			if (bounty > 0.0 && victim.known && !victim.summon && victim.cost > 0.0) {
+				double capacity = double(model->call(N->f_resource_capacity, killer));
+				resources[killer] = gd_minf(capacity, double(resources[killer]) + bounty * victim.cost);
+			}
 			if (!victim.known || victim.summon || victim.field_limit > 0 || U()[i].has_converted) continue;
 			for (Unit &shaman : U()) {
 				const KindInfo &info = K(shaman.kind);

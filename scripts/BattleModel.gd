@@ -132,6 +132,17 @@ var shelter: Array = [0.0, 0.0]
 ## Formation: a side's units stop short of its advance_limit by role (tanks in front, other melee just behind
 ## them, ranged at a distance) instead of all standing on the same line.
 var formation: Array = [false, false]
+## Late-battle escalation (off while overtime_start is 0): from overtime_start seconds, every overtime_step
+## seconds both sides' income and resource capacity grow by these shares of their usual values, so a long
+## battle builds up to bigger armies until one side breaks through.
+var overtime_start := 0.0
+var overtime_step := 30.0
+var overtime_income := 0.0
+var overtime_capacity := 0.0
+## Each side's stance: holding (its army waits in formation at hold_line()) or advancing (the default).
+var holding: Array = [false, false]
+## How far into its own build zone the hold line is (0: its back edge, 1: its front edge).
+var hold_depth := 0.5
 const FORMATION_MELEE := 35.0
 ## Mustering units wait this far inside the spawn zone's edge.
 const MUSTER_INSET := 10.0
@@ -267,10 +278,29 @@ func configure_campaign_growth(side: int, cleared_stages: int) -> void:
 
 ## The engine asks for these two every tick, so they work out campaign_bonuses()'s numbers without building it.
 func resource_capacity(side: int) -> float:
-	return (MAX_RESOURCE + clampi(int(campaign_levels[side]), 0, 8) * CAMPAIGN_CAPACITY_STEP) + float(modifiers[side].get("capacity", 0.0))
+	var capacity := (MAX_RESOURCE + clampi(int(campaign_levels[side]), 0, 8) * CAMPAIGN_CAPACITY_STEP) + float(modifiers[side].get("capacity", 0.0))
+	return capacity if overtime_start <= 0.0 else capacity * (1.0 + overtime_capacity * overtime_steps())
 
 func resource_income(side: int) -> float:
-	return (RESOURCE_RATE + clampi(int(campaign_levels[side]), 0, 8) * CAMPAIGN_INCOME_STEP) + float(modifiers[side].get("income", 0.0))
+	var income := (RESOURCE_RATE + clampi(int(campaign_levels[side]), 0, 8) * CAMPAIGN_INCOME_STEP) + float(modifiers[side].get("income", 0.0))
+	return income if overtime_start <= 0.0 else income * (1.0 + overtime_income * overtime_steps())
+
+## Orders `side`'s army to hold (wait in formation at hold_line(), fighting what comes in reach) or to advance.
+func set_stance(side: int, hold: bool) -> void:
+	if side < 0 or side > 1:
+		return
+	holding[side] = hold
+	formation[side] = hold
+	advance_limit[side] = hold_line(side) if hold else (FIELD_RIGHT if side == 0 else FIELD_LEFT)
+
+func hold_line(side: int) -> float:
+	return BLUE_BUILD_MIN + (BLUE_BUILD_MAX - BLUE_BUILD_MIN) * hold_depth if side == 0 else RED_BUILD_MAX - (RED_BUILD_MAX - RED_BUILD_MIN) * hold_depth
+
+## How many overtime steps have begun (0 before overtime_start, or with escalation off).
+func overtime_steps() -> int:
+	if overtime_start <= 0.0 or elapsed < overtime_start:
+		return 0
+	return 1 + int((elapsed - overtime_start) / maxf(1.0, overtime_step))
 
 func starting_resources(side: int) -> float:
 	return minf(resource_capacity(side), float(campaign_bonuses(int(campaign_levels[side])).starting_resources) + float(modifier(side, "start", 0.0)))
