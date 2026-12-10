@@ -88,19 +88,23 @@ func _run_job(kind: String, data: Variant) -> Dictionary:
 	return job.result
 
 ## Plays campaign stage 1 the way BattleFlow sets it up, with a simple scripted player, and records it.
-func _campaign_replay() -> Dictionary:
+func _campaign_replay(version: int = -1) -> Dictionary:
 	var model := BattleModel.new()
 	model.configure_campaign_growth(0, 8)
 	model.configure_deck(0, ["shield", "swordsman", "archer", "berserker"], ["wall", "turret", "generator", "swamp"])
 	model.configure_deck(1, ServerAI.stage_unit_deck(1), ServerAI.stage_structure_deck(1))
 	var Strategist = load("res://scripts/LookaheadAI.gd")
-	Strategist.prepare_side(model, 1, 1, true)
+	if version < 0:
+		version = Strategist.STRATEGIST_VERSION
+	Strategist.prepare_side(model, 1, 1, true, version)
 	var ai = Strategist.new(1, ServerAI.stage_unit_deck(1), 77)
-	ai.as_strategist()
+	ai.as_strategist(version)
 	ai.threaded = false
 	ai.log_moves = true
 	var recorder := BattleReplay.Recorder.new(model, BattleReplay.DEFAULT_HZ, {}, {"mode": "campaign", "stage": 1})
-	recorder.replay.ai = {"side": 1, "stage": 1, "strategist": 77, "moves": ai.move_log, "v": Strategist.STRATEGIST_VERSION}
+	recorder.replay.ai = {"side": 1, "stage": 1, "strategist": 77, "moves": ai.move_log}
+	if version > 1:
+		recorder.replay.ai.v = version # an older app's replays have no version
 	var order := ["shield", "swordsman", "archer", "berserker"]
 	var step := 0
 	while model.winner == -1 and recorder.ticks < 30 * 600:
@@ -131,6 +135,9 @@ func _campaign_proof() -> void:
 	puppet.commands.append({"t": int(puppet.result.ticks), "s": 1, "c": "spawn", "k": "swordsman"})
 	check(String(_run_job("campaign", puppet).get("error")) == "mismatch", "commands for the AI side are refused")
 	check(String(_run_job("campaign", {"nope": 1}).get("error")) == "invalid", "garbage is refused")
+	var older := _campaign_replay(1)
+	var kept := _run_job("campaign", older)
+	check(int(older.result.winner) == 0 and bool(kept.get("ok")), "a campaign win from an older app (strategist v1) still verifies (%s)" % str(kept))
 
 ## Plays an endless run the way EndlessFlow does, saving and resuming once, and logs it.
 func _endless_log(resume_at_wave: int) -> Dictionary:

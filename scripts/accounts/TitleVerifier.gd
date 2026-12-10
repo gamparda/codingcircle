@@ -94,7 +94,9 @@ func _prepare_battle(replay: Variant) -> void:
 		expected.configure_campaign_growth(0, int(setup.campaign_levels[0]))
 		expected.configure_deck(0, setup.unit_decks[0], setup.structure_decks[0])
 		expected.configure_deck(1, ServerAI.stage_unit_deck(stage), ServerAI.stage_structure_deck(stage))
-		LookaheadAI.prepare_side(expected, 1, stage, true)
+		var played = replay.get("ai", {})
+		var version: int = int(played.get("v", 1)) if played is Dictionary and BattleReplay._is_integer(played.get("v", 1)) else 1
+		LookaheadAI.prepare_side(expected, 1, stage, true, clampi(version, 1, LookaheadAI.STRATEGIST_VERSION))
 	else:
 		if String(meta.get("mode", "")) != "daily" or String(meta.get("ruleset", "")) != ServerStats.ruleset_id():
 			_fail("invalid"); return

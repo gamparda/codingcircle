@@ -60,6 +60,8 @@ var use_stance := false
 ## would hold for the whole try): a hold is weighed as "gather, then go", and while holding each move as
 ## "go in that many seconds".
 var hold_release := 0.0
+## The same for the enemy's army: held now, it is assumed to advance this many seconds into each try.
+var enemy_hold_release := 0.0
 ## More places tried for structures: the middle of its zone and the back of it, besides the spots near the
 ## fighting.
 var extra_spots := false
@@ -189,14 +191,22 @@ func as_strategist(version := STRATEGIST_VERSION) -> void:
 ## The campaign strategist's units' health and damage, per stage: it plays as well from the first stage on, so
 ## the early stages are made easier by weaker units and the last ones harder by stronger ones. Measured
 ## (tools/campaign_curve.gd) to give a stand-in player about the win rates the stage AI with its bonuses gave.
-const CAMPAIGN_STRENGTH := [0.52, 0.70, 0.80, 0.90, 1.00, 1.10, 1.15, 1.25]
+## Retuned for strategist v2 (80 games a stage against ServerAI's 80): stage 1-4 0.637 / 0.500 / 0.325 / 0.087
+## at 0.57 / 0.66 / 0.74 / 0.82 against ServerAI's 0.675 / 0.375 / 0.188 / 0.087, so between those; the later
+## stages already matched (a stand-in wins 0-5% either way). Win times against both were alike, so the star
+## time targets (SaveData.CAMPAIGN_TARGETS) stand.
+## Per strategist version (a campaign replay is checked against the strengths of the version that played it).
+const CAMPAIGN_STRENGTH := {
+	1: [0.52, 0.70, 0.80, 0.90, 1.00, 1.10, 1.15, 1.25],
+	2: [0.55, 0.69, 0.77, 0.82, 1.00, 1.10, 1.15, 1.25],
+}
 
 ## The strategist's side of a solo battle at `stage`: the growth the player has there, no income or base
 ## bonuses; in the campaign its units have the stage's strength. The server builds a campaign battle the same way.
-static func prepare_side(model: BattleModel, ai_side: int, stage: int, campaign: bool) -> void:
+static func prepare_side(model: BattleModel, ai_side: int, stage: int, campaign: bool, version := STRATEGIST_VERSION) -> void:
 	model.configure_campaign_growth(ai_side, stage - 1)
 	if campaign:
-		var strength := float(CAMPAIGN_STRENGTH[clampi(stage, 1, 8) - 1])
+		var strength := float(CAMPAIGN_STRENGTH.get(version, CAMPAIGN_STRENGTH[STRATEGIST_VERSION])[clampi(stage, 1, 8) - 1])
 		model.modifiers[ai_side]["hp:all"] = strength
 		model.modifiers[ai_side]["damage:all"] = strength
 
@@ -504,7 +514,7 @@ func go_on_with(trails: Array, seconds: float) -> float:
 		var times := trails.size() / opponent_styles.size()
 		for attempt in times:
 			var trail: Dictionary = trails[style_index * times + attempt]
-			play_on(trail.copy, trail.players, seconds, float(trail.get("release_at", INF)))
+			play_on(trail.copy, trail.players, seconds, trail.get("release_at", [INF, INF]))
 			total += evaluate(trail.copy)
 		scores.append(total / times)
 	return blend(scores)
@@ -541,7 +551,9 @@ func try_against(model: BattleModel, move: Dictionary, style: String, seconds: f
 				styled.weights[kind] = 1.0
 		styled.build_timer = own.build_timer
 		own = styled
-	var release_at := float(copy.elapsed) + hold_release if hold_release > 0.0 else INF
+	var release_at := [INF, INF]
+	release_at[side] = float(copy.elapsed) + hold_release if hold_release > 0.0 else INF
+	release_at[1 - side] = float(copy.elapsed) + enemy_hold_release if enemy_hold_release > 0.0 else INF
 	var players := [null, null]
 	players[side] = Saver.new(own, String(move.get("kind", "")), float(move.get("x", NAN)), save_seconds) if move.type == "save" else own
 	var enemy_seed := seed_value * 2 + 1 + attempt * 7919
@@ -596,14 +608,14 @@ static func _native_copy(player):
 	return player
 
 ## `seconds` more of a try: the battle copy ticks, and both sides act every policy_step.
-func play_on(copy: BattleModel, players: Array, seconds: float, release_at := INF) -> void:
+func play_on(copy: BattleModel, players: Array, seconds: float, release_at: Array = [INF, INF]) -> void:
 	var ticks_per_step := maxi(1, roundi(policy_step / rollout_dt))
 	for step in maxi(0, roundi(seconds / policy_step)):
 		if copy.winner != -1 or copy.advance(rollout_dt, ticks_per_step) < ticks_per_step:
 			break
-		if float(copy.elapsed) >= release_at and bool(copy.holding[side]):
-			copy.set_stance(side, false)
-			release_at = INF
+		for s in 2:
+			if float(copy.elapsed) >= float(release_at[s]) and bool(copy.holding[s]):
+				copy.set_stance(s, false)
 		for player in players:
 			player.update(copy, policy_step)
 
