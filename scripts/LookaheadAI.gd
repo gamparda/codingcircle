@@ -10,6 +10,7 @@ extends RefCounted
 const AutoPlayer = preload("res://scripts/AutoPlayer.gd")
 const OpponentModel = preload("res://scripts/OpponentModel.gd")
 const LearnedPlayer = preload("res://scripts/LearnedPlayer.gd")
+const Localization = preload("res://scripts/Localization.gd")
 const DT := 1.0 / 30.0
 
 ## Seconds between decisions, how far each try is played on, and how often the sides act while it is.
@@ -48,6 +49,14 @@ var long_repeats := 1
 ## (paired: 140 games better, 67 worse), and 0.166 against 0.152 vs ServerAI stage 5, for 33 ms a decision
 ## against 21. Giving up after 5 or 20 s instead of 10 made no difference.
 var save_plans := true
+## The same for structures and spells it cannot afford yet, at the spots it would try them. On 480 games
+## each: 0.806 / 0.820 against AutoPlayer (weighted / cycle) and 0.198 against ServerAI stage 5, against
+## 0.754 / 0.769 and 0.180 saving up for units only (paired: 133 games better, 58 worse), for 37 ms a decision.
+var save_structures := true
+## More places tried for structures: the middle of its zone and the back of it, besides the spots near the
+## fighting.
+var extra_spots := false
+const NO_RESOURCES := "자원이 부족합니다."
 var save_seconds := 10.0
 ## How our own side is assumed to play on after the move, besides AutoPlayer's weighted policy as it is:
 ## more styles try each move with each and keep the best (we will play on as well as the best of them).
@@ -221,8 +230,11 @@ func candidates(model: BattleModel) -> Array:
 				moves.append({"type": "save", "kind": String(kind)})
 	for kind in model.structure_decks[side]:
 		for x in spots(model, String(kind)):
-			if model.structure_placement_error(side, String(kind), x).is_empty():
+			var error := model.structure_placement_error(side, String(kind), x)
+			if error.is_empty():
 				moves.append({"type": "structure", "kind": String(kind), "x": x})
+			elif save_structures and error == Localization.text(NO_RESOURCES):
+				moves.append({"type": "save", "kind": String(kind), "x": x})
 	return moves
 
 ## Where `kind` could go: spells where ServerAI would aim them; the generator at the back; other structures
@@ -256,6 +268,10 @@ func spots(model: BattleModel, kind: String) -> Array:
 		result.append(clampf(front + forward * 20.0, low, high))
 	if result.is_empty():
 		result.append(clampf(high - 40.0 if side == 0 else low + 40.0, low, high))
+	if extra_spots:
+		for x in [(low + high) / 2.0, low + 40.0 if side == 0 else high - 40.0]:
+			if result.all(func(other): return absf(float(other) - x) > 30.0):
+				result.append(x)
 	return result
 
 ## Makes `move` for this side; "auto" lets `player` (an AutoPlayer for this side) move now.
@@ -348,7 +364,7 @@ func try_against(model: BattleModel, move: Dictionary, style: String, seconds: f
 		styled.build_timer = own.build_timer
 		own = styled
 	var players := [null, null]
-	players[side] = Saver.new(own, String(move.get("kind", "")), save_seconds) if move.type == "save" else own
+	players[side] = Saver.new(own, String(move.get("kind", "")), float(move.get("x", NAN)), save_seconds) if move.type == "save" else own
 	var enemy_seed := seed_value * 2 + 1 + attempt * 7919
 	if style == "model":
 		# The ServerAI the enemy's units show it to be; otherwise as with "weighted".
@@ -388,17 +404,20 @@ func play_on(copy: BattleModel, players: Array, seconds: float) -> void:
 class Saver:
 	var player
 	var kind: String
+	var x: float
 	var left: float
-	func _init(auto_player, unit_kind: String, seconds: float) -> void:
+	func _init(auto_player, saved_kind: String, at_x: float, seconds: float) -> void:
 		player = auto_player
-		kind = unit_kind
+		kind = saved_kind
+		x = at_x
 		left = seconds
 	func update(model: BattleModel, delta: float) -> void:
 		if kind != "":
 			left -= delta
 			player.build_timer -= delta
 			player.timer -= delta
-			if model.spawn_unit(player.side, kind) or left <= 0.0:
+			var done: bool = model.place_structure(player.side, kind, x) if not is_nan(x) else model.spawn_unit(player.side, kind)
+			if done or left <= 0.0:
 				kind = ""
 			return
 		player.update(model, delta)
@@ -490,6 +509,6 @@ static func features(model: BattleModel, for_side: int) -> PackedFloat64Array:
 static func describe(move: Dictionary) -> String:
 	match String(move.type):
 		"unit": return String(move.kind)
-		"save": return "save:" + String(move.kind)
+		"save": return "save:" + String(move.kind) + ("" if not move.has("x") else "@%d" % roundi(float(move.x)))
 		"structure": return "%s@%d" % [move.kind, roundi(float(move.x))]
 	return String(move.type)
