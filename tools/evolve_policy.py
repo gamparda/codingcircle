@@ -59,6 +59,8 @@ def main() -> None:
     parser.add_argument("--held-out", type=int, default=150)
     parser.add_argument("--check-every", type=int, default=5)
     parser.add_argument("--self-play", action="store_true")
+    parser.add_argument("--mix", action="store_true", help="half the games against the plain AutoPlayer, half against the current weights")
+    parser.add_argument("--init", help="start from the weights in this JSON file (as --out writes)")
     parser.add_argument("--jobs", type=int, default=11)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--out", default="evolved_weights.json")
@@ -66,13 +68,17 @@ def main() -> None:
     godot = find_godot()
     rng = random.Random(options.seed)
     mean = {kind: 0.0 for kind in KINDS}
+    if options.init:
+        start = json.loads(pathlib.Path(options.init).read_text())["weights"]
+        mean = {kind: math.log(float(start.get(kind, 1.0))) for kind in KINDS}
     weights = lambda logs: {kind: math.exp(value) for kind, value in logs.items()}
+    initial = weights(mean)
     pool = concurrent.futures.ThreadPoolExecutor(options.jobs)
 
-    def held_out(logs: dict) -> float:
-        # Shards of the held-out pairs (seeds from 100000), against the plain AutoPlayer.
+    def held_out(logs: dict, opponent: dict | None = None) -> float:
+        # Shards of the held-out pairs (seeds from 100000), against the plain AutoPlayer (or `opponent`).
         size = math.ceil(options.held_out / options.jobs)
-        futures = [pool.submit(play, godot, weights(logs), min(size, options.held_out - start), 100000 + start, None)
+        futures = [pool.submit(play, godot, weights(logs), min(size, options.held_out - start), 100000 + start, opponent)
                    for start in range(0, options.held_out, size)]
         scores = [future.result() for future in futures]
         return sum(scores) / len(scores)
@@ -87,9 +93,17 @@ def main() -> None:
             nudges.append(nudge)
             nudges.append({kind: -value for kind, value in nudge.items()})
         opponent = weights(mean) if options.self_play else None
-        futures = [pool.submit(play, godot, weights({kind: mean[kind] + options.sigma * nudge[kind] for kind in KINDS}),
-                               options.pairs, first, opponent) for nudge in nudges]
-        scores = [future.result() for future in futures]
+        if options.mix:
+            half = options.pairs // 2
+            plain = [pool.submit(play, godot, weights({kind: mean[kind] + options.sigma * nudge[kind] for kind in KINDS}),
+                                 half, first, None) for nudge in nudges]
+            itself = [pool.submit(play, godot, weights({kind: mean[kind] + options.sigma * nudge[kind] for kind in KINDS}),
+                                  options.pairs - half, first + half, weights(mean)) for nudge in nudges]
+            scores = [(a.result() + b.result()) / 2.0 for a, b in zip(plain, itself)]
+        else:
+            futures = [pool.submit(play, godot, weights({kind: mean[kind] + options.sigma * nudge[kind] for kind in KINDS}),
+                                   options.pairs, first, opponent) for nudge in nudges]
+            scores = [future.result() for future in futures]
         # Ranks, centred: the best nudge pulls most, the worst pushes most.
         order = sorted(range(len(scores)), key=lambda index: scores[index])
         utility = [0.0] * len(scores)
@@ -101,6 +115,8 @@ def main() -> None:
         entry = {"generation": generation, "best": max(scores), "average": sum(scores) / len(scores)}
         if (generation + 1) % options.check_every == 0 or generation == options.generations - 1:
             entry["held_out"] = held_out(mean)
+            if options.init:
+                entry["vs_start"] = held_out(mean, initial)
         history.append(entry)
         print(json.dumps(entry), flush=True)
         pathlib.Path(options.out).write_text(json.dumps({"weights": weights(mean), "history": history}, indent=1))
