@@ -81,6 +81,8 @@ func run() -> void:
 	await shot("06_deck")
 	main._build_settings_screen()
 	await shot("07_settings")
+	main.find_child("SettingsTab_credits", true, false).pressed.emit()
+	await shot("07b_credits")
 	main._build_records_screen()
 	await shot("08_records")
 	main._build_replay_list()

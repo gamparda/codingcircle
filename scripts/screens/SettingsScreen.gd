@@ -14,6 +14,7 @@ const SETTINGS_PAGES := [
 	{"id": "keys", "title": "전투 단축키", "hint": "카드를 사는 키"},
 	{"id": "data", "title": "데이터", "hint": "저장된 정보 관리"},
 	{"id": "account", "title": "계정", "hint": "Google 로그인과 닉네임"},
+	{"id": "credits", "title": "크레딧", "hint": "만든 사람들과 라이선스"},
 ]
 
 static func _build_settings_screen(main, mobile_layout_override: bool = false) -> void:
@@ -224,6 +225,10 @@ static func _build_settings_screen(main, mobile_layout_override: bool = false) -
 	# ---- account (applies at once, not on save)
 	_add_settings_section(main, pages.account, "계정")
 	pages.account.add_child(preload("res://scripts/ui/AccountPanel.gd").create(main))
+
+	# ---- credits
+	_add_settings_section(main, pages.credits, "크레딧")
+	preload("res://scripts/ui/CreditsPage.gd").build(pages.credits, main.build_version())
 
 	for control in [fullscreen, vsync, damage_numbers, shake, effects]:
 		control.toggled.connect(mark_dirty)
