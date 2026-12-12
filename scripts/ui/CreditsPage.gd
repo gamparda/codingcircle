@@ -7,7 +7,7 @@ const UIKit = preload("res://scripts/ui/UIKit.gd")
 
 ## Each section: a heading and lines of [who / what, what they did / where from].
 const SECTIONS := [
-	{"title": "만든 사람들 · ㅁㄹ조", "lines": [
+	{"title": "만든 사람들", "lines": [
 		["박성록", "코딩, 총괄 (모둠장)"],
 		["박준서", "비트 제작, 발표"],
 		["강예찬", "밸런스 조정, 디자인"],
