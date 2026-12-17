@@ -185,6 +185,10 @@ func _restart_for_content() -> void:
 		add_child(content_patcher)
 		content_patcher.start(pack_url, ProjectSettings.globalize_path("user://content/pending.pck"), pack_sha)
 		return
+	if not safe_to_update:
+		# A battle (or a room) started while the changes were being fetched: restart once it is over.
+		state = "waiting_safe"
+		return
 	var guard := FileAccess.open(RESTART_GUARD_PATH, FileAccess.WRITE)
 	if guard != null:
 		guard.store_string(JSON.stringify({"commit": commit, "at": Time.get_unix_time_from_system()}))
