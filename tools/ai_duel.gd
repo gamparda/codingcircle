@@ -17,6 +17,9 @@ extends SceneTree
 ##                                    4 structures a side, drawn from every card with a fixed seed)   [golden]
 ##     --rule.<field>=V               sets a BattleModel field before the battle (a rule being tried out)
 ##     --mod.<key>=V                  sets a modifier for both sides (BattleModel.modifiers), e.g. --mod.bounty=0.25
+##     --late-pressure=START,RAMP,MAX territory pressure off until START seconds, then rising to MAX a second over RAMP
+##     --trace=30,60,90               also prints a TRACE line per game: who led (army and bank value, base health) at
+##                                    those seconds, the side that pressed first, and each base's loss to pressure
 ## Games are numbered in a fixed order; --shard=I/N plays every Nth from I.
 
 const AutoPlayer = preload("res://scripts/AutoPlayer.gd")
@@ -94,6 +97,18 @@ func apply_rules(model: BattleModel) -> void:
 				TYPE_INT: model.set(field, int(text))
 				_: model.set(field, float(text))
 
+## --late-pressure: the rate at `seconds`.
+func late_pressure(setting: PackedStringArray, seconds: float) -> float:
+	return float(setting[2]) * clampf((seconds - float(setting[0])) / maxf(0.001, float(setting[1])), 0.0, 1.0)
+
+## What `side` has to fight with: its living units at their cost times the health left, and the bank.
+func strength(model: BattleModel, side: int) -> float:
+	var total := float(model.resources[side])
+	for unit in model.units_view():
+		if int(unit.side) == side and float(unit.hp) > 0.0 and BattleModel.UNIT_STATS.has(unit.kind):
+			total += float(BattleModel.UNIT_STATS[unit.kind].cost) * clampf(float(unit.hp) / maxf(1.0, float(unit.max_hp)), 0.0, 1.0)
+	return total
+
 func player(kind: String, side: int, deck: Array, seed_value: int, prefix: String):
 	match kind:
 		"lookahead": return lookahead(side, deck, seed_value, prefix)
@@ -122,6 +137,8 @@ func _init() -> void:
 			for seed_offset in seeds:
 				for side in 2:
 					games.append({"scenario": scenario, "side": side, "seed": int(scenario.seed) + (first_seed + seed_offset) * 1000})
+	var late := arg("late-pressure", "").split(",", false)
+	var marks := Array(arg("trace", "").split(",", false)).map(func(v): return int(v))
 	var record := {"win": 0, "loss": 0, "draw": 0}
 	var decision_usec := 0
 	var decisions := 0
@@ -141,7 +158,24 @@ func _init() -> void:
 		var opponent = player(arg("opponent", "auto"), 1 - side, decks[1 - side], int(game.seed) + 1, "opp")
 		if tested == null or opponent == null:
 			return
+		var leads: Array = []
+		var first_press := -1
+		var first_press_at := 0.0
+		var drained := [0.0, 0.0]
 		for step in int(max_seconds / DT):
+			if late.size() == 3:
+				for s in 2: model.modifiers[s]["pressure"] = late_pressure(late, model.elapsed)
+			if not marks.is_empty():
+				if step % 6 == 0:
+					var pressing := BattleModel.pressure_state(model.snapshot())
+					var rate := float(model.modifier(0, "pressure", BattleModel.TERRITORY_PRESSURE))
+					for s in 2:
+						drained[s] += float(pressing.drain[s]) / BattleModel.TERRITORY_PRESSURE * rate * DT * 6.0
+						if first_press == -1 and float(pressing.depth[s]) > 0.0:
+							first_press = s
+							first_press_at = model.elapsed
+				if step % 30 == 0 and (step / 30) in marks:
+					leads.append("%d:%.1f/%.1f:%.1f/%.1f" % [step / 30, strength(model, 0), strength(model, 1), model.base_hp[0], model.base_hp[1]])
 			tested.update(model, DT)
 			opponent.update(model, DT)
 			model.tick(DT)
@@ -161,5 +195,7 @@ func _init() -> void:
 			decisions += tested.decisions
 			ms = tested.decision_usec_total / 1000.0 / maxi(1, tested.decisions)
 		print("GAME %d %s side=%d %s t=%.0f bases=%d/%d ms=%.1f" % [index, scenario.name, side, result, model.elapsed, roundi(model.base_hp[0]), roundi(model.base_hp[1]), ms])
+		if not marks.is_empty():
+			print("TRACE %d decided=%d winner=%d t=%.1f first=%d first_at=%.1f drained=%.1f/%.1f bases=%.1f/%.1f leads=%s" % [index, int(model.winner != -1), winner, model.elapsed, first_press, first_press_at, drained[0], drained[1], model.base_hp[0], model.base_hp[1], ",".join(leads)])
 	print("RECORD win=%d loss=%d draw=%d decisions=%d decision_ms=%.3f" % [record.win, record.loss, record.draw, decisions, decision_usec / 1000.0])
 	quit(0)
