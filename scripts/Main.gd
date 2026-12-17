@@ -168,6 +168,7 @@ var placement_hint_label: Label
 var structure_count_label: Label
 var army_count_labels: Dictionary = {} # Side-indexed HUD labels; never saved or sent.
 var pressure_labels: Dictionary = {} # Side-indexed "압박 -N/초" on each base card, shown while that base is pressed.
+var pressure_notice: Label # Shown for PRESSURE_NOTICE_SECONDS when territory pressure starts.
 var unit_capacity_label: Label
 var placement_pending := false
 var build_confirm_key := 0 # Suppress the rest of a placement-confirmation stroke.
@@ -663,6 +664,7 @@ func _clear_screen() -> void:
 	structure_count_label = null
 	army_count_labels.clear()
 	pressure_labels.clear()
+	pressure_notice = null
 	unit_capacity_label = null
 	connect_button_ref = null
 	join_button_ref = null

@@ -261,6 +261,11 @@ static func _build_battle_screen(main) -> void:
 
 	main.base_warning_label = ToastLabel.new(); main.base_warning_label.name = "BaseDangerWarning"; main.base_warning_label.text = "기지 체력 위험"; main.base_warning_label.tone = UIKit.DANGER; main.base_warning_label.visible = false; main.root_background.add_child(main.base_warning_label)
 	main.base_warning_label.place_center(640.0, 96.0)
+	main.pressure_notice = ToastLabel.new()
+	main.pressure_notice.name = "PressureNotice"
+	main.pressure_notice.tone = UIKit.GOLD
+	main.root_background.add_child(main.pressure_notice)
+	main.pressure_notice.place_center(640.0, 236.0)
 	main.cancel_build_button = main._styled_button("설치 취소 · Esc",Color("#697386")); main.cancel_build_button.name = "CancelBuildButton"; main.cancel_build_button.position = Vector2(536,480); main.cancel_build_button.size = Vector2(208,58); main.cancel_build_button.visible = false; main.cancel_build_button.z_index = 10; main.cancel_build_button.pressed.connect(main._cancel_build_selection); main.root_background.add_child(main.cancel_build_button)
 	main._refresh_purchase_buttons(main.latest_resources)
 	_battle_intro(main)
@@ -443,7 +448,7 @@ static func _create_hp_card(main, parent: Control, position_value: Vector2, side
 	pressure.add_theme_color_override("font_color", Color("#ffcf8a"))
 	pressure.add_theme_color_override("font_outline_color", Color(0.03, 0.03, 0.06, 0.95))
 	pressure.add_theme_constant_override("outline_size", 5)
-	pressure.tooltip_text = Localization.text("영토 압박: 상대 군대가 전장 한가운데를 넘어 들어와 있는 동안 기지 체력이 깎입니다. 깊이 들어올수록 빨라집니다.")
+	pressure.tooltip_text = Localization.text("영토 압박: 전투가 1분 30초를 넘으면, 상대 군대가 전장 한가운데를 넘어 들어와 있는 동안 기지 체력이 깎입니다. 깊이 들어올수록 빨라집니다.")
 	pressure.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pressure.visible = false
 	inner.add_child(pressure)

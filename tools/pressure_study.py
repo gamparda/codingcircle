@@ -25,6 +25,7 @@ OUT = ROOT / "game-health" / "pressure"
 MARKS = [30, 45, 60, 90, 120]
 RULES = {
     "none": ["--mod.pressure=0"],
+    # "now": v0.52-0.54, the full rate from the start. "late90" became the game's rule.
     "now": ["--mod.pressure=10"],
     "late90": ["--late-pressure=90,30,10"],
 }

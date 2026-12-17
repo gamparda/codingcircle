@@ -206,7 +206,7 @@ func run() -> void:
 	runner.x = BattleModel.FIELD_RIGHT - 300.0
 	pressing.units = [runner]
 	main._on_snapshot(pressing)
-	expect_true(main.tutorial_step == 6 and main.tutorial_hint.text.contains("압박"), "pressure on the enemy base shows the last hint")
+	expect_true(main.tutorial_step == 6 and main.tutorial_hint.text.contains("압박"), "crossing the middle shows the last hint")
 	main._finish_tutorial() # what the last hint's timer does after a few seconds
 	expect_true(main.tutorial_step == -1 and main.save_data.tutorial_completed, "the guide completes and is saved")
 	await process_frame

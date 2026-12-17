@@ -23,6 +23,8 @@ namespace {
 // the game data reaches the engine without an app update.
 double FIELD_LEFT = 0.0;
 double TERRITORY_PRESSURE = 0.0;
+double PRESSURE_START = 0.0;
+double PRESSURE_RAMP = 0.0;
 double FIELD_RIGHT = 0.0;
 double MIN_ATTACK_INTERVAL = 0.0;
 double SUPPORT_INCREMENT = 0.0;
@@ -243,8 +245,8 @@ static double num(const Variant &value, double fallback = 0.0) {
 
 bool BattleCore::configure(const Dictionary &unit_stats, const Dictionary &summon_stats, const Dictionary &structure_stats_value, const Array &kinds_for_report, const Dictionary &constants) {
 	// Every constant the rules use must come in; a model that does not hand one over keeps GDScript.
-	const char *floats[] = {"FIELD_LEFT", "FIELD_RIGHT", "MIN_ATTACK_INTERVAL", "SUPPORT_INCREMENT", "SUPPORT_COOLDOWN", "SUPPORT_FOLLOW_DISTANCE", "CURSE_RADIUS", "CURSE_DURATION", "CURSE_SPEED_SCALE", "SUMMON_INTERVAL", "RAGE_HP_FRACTION", "RAGE_SPEED_MULTIPLIER", "KNOCKBACK_FRACTION", "KNOCKBACK_DISTANCE", "CASTLE_RANGE", "CASTLE_INTERVAL", "CASTLE_DAMAGE", "CASTLE_DESPERATION", "GUARD_SPOT", "FORMATION_MELEE", "MUSTER_INSET", "FORMATION_RANGED_MIN", "FORMATION_RANGED_MAX", "TERRITORY_PRESSURE"};
-	double *float_targets[] = {&FIELD_LEFT, &FIELD_RIGHT, &MIN_ATTACK_INTERVAL, &SUPPORT_INCREMENT, &SUPPORT_COOLDOWN, &SUPPORT_FOLLOW_DISTANCE, &CURSE_RADIUS, &CURSE_DURATION, &CURSE_SPEED_SCALE, &SUMMON_INTERVAL, &RAGE_HP_FRACTION, &RAGE_SPEED_MULTIPLIER, &KNOCKBACK_FRACTION, &KNOCKBACK_DISTANCE, &CASTLE_RANGE, &CASTLE_INTERVAL, &CASTLE_DAMAGE, &CASTLE_DESPERATION, &GUARD_SPOT, &FORMATION_MELEE, &MUSTER_INSET, &FORMATION_RANGED_MIN, &FORMATION_RANGED_MAX, &TERRITORY_PRESSURE};
+	const char *floats[] = {"FIELD_LEFT", "FIELD_RIGHT", "MIN_ATTACK_INTERVAL", "SUPPORT_INCREMENT", "SUPPORT_COOLDOWN", "SUPPORT_FOLLOW_DISTANCE", "CURSE_RADIUS", "CURSE_DURATION", "CURSE_SPEED_SCALE", "SUMMON_INTERVAL", "RAGE_HP_FRACTION", "RAGE_SPEED_MULTIPLIER", "KNOCKBACK_FRACTION", "KNOCKBACK_DISTANCE", "CASTLE_RANGE", "CASTLE_INTERVAL", "CASTLE_DAMAGE", "CASTLE_DESPERATION", "GUARD_SPOT", "FORMATION_MELEE", "MUSTER_INSET", "FORMATION_RANGED_MIN", "FORMATION_RANGED_MAX", "TERRITORY_PRESSURE", "PRESSURE_START", "PRESSURE_RAMP"};
+	double *float_targets[] = {&FIELD_LEFT, &FIELD_RIGHT, &MIN_ATTACK_INTERVAL, &SUPPORT_INCREMENT, &SUPPORT_COOLDOWN, &SUPPORT_FOLLOW_DISTANCE, &CURSE_RADIUS, &CURSE_DURATION, &CURSE_SPEED_SCALE, &SUMMON_INTERVAL, &RAGE_HP_FRACTION, &RAGE_SPEED_MULTIPLIER, &KNOCKBACK_FRACTION, &KNOCKBACK_DISTANCE, &CASTLE_RANGE, &CASTLE_INTERVAL, &CASTLE_DAMAGE, &CASTLE_DESPERATION, &GUARD_SPOT, &FORMATION_MELEE, &MUSTER_INSET, &FORMATION_RANGED_MIN, &FORMATION_RANGED_MAX, &TERRITORY_PRESSURE, &PRESSURE_START, &PRESSURE_RAMP};
 	for (size_t i = 0; i < sizeof(floats) / sizeof(floats[0]); i++) {
 		Variant value = constants.get(floats[i], Variant());
 		if (value.get_type() != Variant::FLOAT && value.get_type() != Variant::INT) return false;
@@ -1924,12 +1926,14 @@ void Tick::run() {
 	}
 	for (auto &move : pending_moves) U()[move.first].x = move.second;
 	for (auto &jump : pending_blinks) blink(jump.first, jump.second);
-	// Territory pressure (TERRITORY_PRESSURE, or the "pressure" modifier, damage per second): while a side's
-	// foremost unit is past the middle of the field, the enemy base wears down, at the full rate with that unit
-	// at the enemy's edge. Endless defense (a side with a shelter) has none.
+	// Territory pressure (damage per second): from PRESSURE_START seconds, growing to TERRITORY_PRESSURE over
+	// PRESSURE_RAMP, while a side's foremost unit is past the middle of the field the enemy base wears down, at
+	// the full rate with that unit at the enemy's edge. The "pressure" modifier is that side's rate from the
+	// first second instead. Endless defense (a side with a shelter) has none.
+	double standard = elapsed < PRESSURE_START ? 0.0 : (PRESSURE_RAMP <= 0.0 ? TERRITORY_PRESSURE : TERRITORY_PRESSURE * gd_minf(1.0, (elapsed - PRESSURE_START) / PRESSURE_RAMP));
 	bool sheltered = double(shelter[0]) > 0.0 || double(shelter[1]) > 0.0;
 	for (int side = 0; side < 2 && !sheltered; side++) {
-		double pressure = double(modifier(side, "pressure", TERRITORY_PRESSURE));
+		double pressure = double(modifier(side, "pressure", standard));
 		int front = fronts[side];
 		if (pressure <= 0.0 || front < 0 || front >= int(U().size()) || U()[front].hp <= 0.0) continue;
 		double progress = (U()[front].x - FIELD_LEFT) / (FIELD_RIGHT - FIELD_LEFT);

@@ -77,6 +77,15 @@ func run() -> void:
 	var runner: Dictionary = pressed.units.filter(func(unit): return int(unit.side) == 0)[0].duplicate()
 	runner.x = BattleModel.FIELD_RIGHT - 200.0 # as if it had marched deep into enemy ground
 	pressed.units = [runner]
+	pressed.elapsed = BattleModel.PRESSURE_START - 1.0
+	main._on_snapshot(pressed)
+	check(not (main.pressure_labels.get(1) as Label).visible and main.pressure_notice.text.is_empty(), "before pressure starts nothing is shown")
+	pressed.elapsed = BattleModel.PRESSURE_START + 1.0
+	main._on_snapshot(pressed)
+	check(main.pressure_notice.text.contains("영토 압박 시작"), "its start is announced")
+	pressed.elapsed = BattleModel.PRESSURE_START + BattleModel.PRESSURE_RAMP
+	main._on_snapshot(pressed)
+	check(main.pressure_notice.text.is_empty(), "the notice goes away")
 	main._on_snapshot(pressed) # checked at once: the next frame's own snapshot replaces it
 	var enemy_card := main.pressure_labels.get(1) as Label
 	var own_card := main.pressure_labels.get(0) as Label

@@ -324,9 +324,11 @@ static func _on_snapshot(main, data: Dictionary) -> void:
 	main.red_hp_bar.value = float(bases[1])
 	main.blue_hp_label.text = "%d / %d" % [int(bases[0]), int(maxima[0])]
 	main.red_hp_label.text = "%d / %d" % [int(bases[1]), int(maxima[1])]
-	var drain: Array = BattleModel.pressure_state(data).drain
-	if main.tutorial_step == 5 and float(drain[1 - main.own_side]) > 0.0:
-		main._tutorial_advance(5) # the guide's last step: the enemy base is under pressure
+	var pressure := BattleModel.pressure_state(data)
+	var drain: Array = pressure.drain
+	if main.tutorial_step == 5 and float(pressure.depth[main.own_side]) > 0.0:
+		main._tutorial_advance(5) # the guide's last step: our army is past the middle
+	_update_pressure_notice(main, data)
 	for side in main.pressure_labels:
 		var label = main.pressure_labels[side]
 		if is_instance_valid(label):
@@ -583,6 +585,16 @@ static func _play_battle_sound(main, kind: String) -> bool:
 		player = AudioStreamPlayer.new(); player.bus = &"SFX"; player.volume_db = -16.0; main.add_child(player); main.combat_sfx_players.append(player)
 	player.stream = CombatSounds.stream(kind); player.play(); main.sound_gate[kind] = now
 	return true
+
+## Tells both players, for a few seconds, that territory pressure has started (not in endless defense).
+const PRESSURE_NOTICE_SECONDS := 5.0
+
+static func _update_pressure_notice(main, data: Dictionary) -> void:
+	if not is_instance_valid(main.pressure_notice):
+		return
+	var since := float(data.get("elapsed", 0.0)) - BattleModel.PRESSURE_START
+	var shown := since >= 0.0 and since < PRESSURE_NOTICE_SECONDS and int(data.get("winner", -1)) == -1 and not data.has("shelter")
+	main.pressure_notice.text = Localization.text("영토 압박 시작! 한가운데를 넘어 밀고 들어가면 상대 기지가 깎입니다") if shown else ""
 
 static func _update_base_warning(main, data: Dictionary) -> void:
 	if not is_instance_valid(main.base_warning_label): return

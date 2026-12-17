@@ -47,8 +47,8 @@ static func _update_tutorial_hint(main) -> void:
 		2: main.tutorial_hint.text = Localization.text("자원은 시간이 지나면 회복됩니다. 잠시 기다려 보세요.")
 		3: main.tutorial_hint.text = Localization.text("왼쪽 위 '대기' 버튼(H)을 누르면 군대가 우리 진영의 대기선에 모여 기다립니다. 눌러 보세요.")
 		4: main.tutorial_hint.text = Localization.text("깃발을 끌어 대기선을 옮길 수 있습니다. 병력이 모였으면 '진격'을 눌러 함께 밀고 나가세요.")
-		5: main.tutorial_hint.text = Localization.text("영토 압박: 전장 한가운데를 넘어 밀고 들어가면 적 기지가 조금씩 깎이고, 깊이 들어갈수록 빨라집니다.")
-		6: main.tutorial_hint.text = Localization.text("적 기지 패널에 '압박'이 보이죠? 이제 적 기지를 무너뜨리세요!")
+		5: main.tutorial_hint.text = Localization.text("전장 한가운데를 넘어 밀고 들어가세요. 1분 30초가 지나면 깊이 들어간 만큼 적 기지가 깎입니다(영토 압박).")
+		6: main.tutorial_hint.text = Localization.text("좋아요! 이제 적 기지를 무너뜨리세요. 전투가 길어지면 영토 압박이 도와줍니다.")
 
 static func _tutorial_advance(main, completed_step: int) -> void:
 	if not main.local_ai_mode or main.tutorial_step != completed_step:

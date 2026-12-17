@@ -117,7 +117,18 @@ func _test_pressure() -> void:
 		model.tick(DT)
 		seconds += DT
 	check(float(model.base_hp[1]) == start, "no pressure before the middle")
-	for i in int(4.0 / DT):
+	for i in int(1.0 / DT):
+		model.tick(DT)
+	check(float(BattleModel.pressure_state(model.snapshot()).depth[0]) > 0.0 and float(model.base_hp[1]) == start, "past the middle early on: no pressure yet")
+	model.elapsed = BattleModel.PRESSURE_START + BattleModel.PRESSURE_RAMP * 0.5
+	var early := float(model.base_hp[1])
+	model.tick(DT)
+	var half := (early - float(model.base_hp[1])) / DT
+	var half_shown := float(BattleModel.pressure_state(model.snapshot()).drain[1])
+	check(half > 0.0 and absf(half - half_shown) < 0.6, "pressure builds up after it starts (%.2f vs %.2f a second)" % [half, half_shown])
+	check(BattleModel.pressure_share(BattleModel.PRESSURE_START) == 0.0 and is_equal_approx(BattleModel.pressure_share(BattleModel.PRESSURE_START + BattleModel.PRESSURE_RAMP * 0.5), 0.5) and BattleModel.pressure_share(999.0) == 1.0, "its share goes from 0 to 1")
+	model.elapsed = BattleModel.PRESSURE_START + BattleModel.PRESSURE_RAMP
+	for i in int(3.0 / DT):
 		model.tick(DT)
 	var lost := start - float(model.base_hp[1])
 	# The battle screen's reading of it (BattleModel.pressure_state) agrees with what the engine does.
@@ -126,12 +137,13 @@ func _test_pressure() -> void:
 	model.tick(DT)
 	var drained := (before - float(model.base_hp[1])) / DT
 	check(float(shown.drain[0]) == 0.0 and float(shown.depth[0]) > 0.0 and absf(float(shown.drain[1]) - drained) < 0.6, "the screen shows the drain the engine applies (%.2f vs %.2f a second)" % [float(shown.drain[1]), drained])
-	check(float(BattleModel.pressure_state({"units": [{"side": 0, "x": 1200.0, "hp": 1.0}], "shelter": [1.0, 0.0]}).drain[1]) == 0.0, "no pressure is shown in endless defense")
+	check(float(BattleModel.pressure_state({"units": [{"side": 0, "x": 1200.0, "hp": 1.0}], "elapsed": 200.0, "shelter": [1.0, 0.0]}).drain[1]) == 0.0, "no pressure is shown in endless defense")
 	check(lost > 0.0 and lost < BattleModel.TERRITORY_PRESSURE * 4.0, "past the middle the enemy base wears down, less than the full rate (lost %.2f)" % lost)
 	var off := _model()
 	off.configure_modifiers(0, {"pressure": 0.0})
 	off.resources[0] = 180.0
 	off.spawn_unit(0, "swordsman")
+	off.elapsed = BattleModel.PRESSURE_START + BattleModel.PRESSURE_RAMP
 	for i in int((seconds + 4.0) / DT):
 		off.tick(DT)
 	check(float(off.base_hp[1]) == start, "the pressure modifier at 0 turns it off")

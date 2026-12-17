@@ -135,6 +135,10 @@ func run() -> void:
 		for kind in main.battle_preset.units:
 			main.local_model.spawn_unit(0, String(kind))
 		await wait(20)
+	# Pressure starts at 90 s: its notice, then the full rate.
+	main.local_model.elapsed = BattleModel.PRESSURE_START
+	await shot("14c_pressure_starts", 40)
+	main.local_model.elapsed = BattleModel.PRESSURE_START + BattleModel.PRESSURE_RAMP
 	await shot("14c_battle_pressure")
 	# The battle reference's rules tab, scrolled to the orders and territory pressure cards.
 	main._show_stats_panel()

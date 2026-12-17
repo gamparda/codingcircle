@@ -168,9 +168,9 @@ func _init() -> void:
 			if not marks.is_empty():
 				if step % 6 == 0:
 					var pressing := BattleModel.pressure_state(model.snapshot())
-					var rate := float(model.modifier(0, "pressure", BattleModel.TERRITORY_PRESSURE))
+					var rate := float(model.modifier(0, "pressure", BattleModel.TERRITORY_PRESSURE * BattleModel.pressure_share(model.elapsed)))
 					for s in 2:
-						drained[s] += float(pressing.drain[s]) / BattleModel.TERRITORY_PRESSURE * rate * DT * 6.0
+						drained[s] += float(pressing.depth[1 - s]) * rate * DT * 6.0
 						if first_press == -1 and float(pressing.depth[s]) > 0.0:
 							first_press = s
 							first_press_at = model.elapsed

@@ -695,7 +695,7 @@ func evaluate(model: BattleModel) -> float:
 		worth[s] += base_weight * float(model.base_hp[s]) + bank_weight * float(model.resources[s])
 		if pressure_seconds > 0.0:
 			var depth := clampf((float(fronts[s]) - 0.5) / 0.5, 0.0, 1.0)
-			var rate := float(model.modifier(s, "pressure", BattleModel.TERRITORY_PRESSURE))
+			var rate := float(model.modifier(s, "pressure", BattleModel.TERRITORY_PRESSURE * BattleModel.pressure_share(model.elapsed)))
 			worth[1 - s] -= base_weight * minf(float(model.base_hp[1 - s]), rate * depth * pressure_seconds)
 	return worth[side] - worth[1 - side]
 

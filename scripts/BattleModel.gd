@@ -150,15 +150,24 @@ const FORMATION_RANGED_MIN := 60.0
 const FORMATION_RANGED_MAX := 160.0
 ## Territory pressure: while a side's foremost unit is past the middle of the field, the enemy base loses up
 ## to this much health a second (the full rate with that unit at the enemy's edge), so pushing the front line
-## pays off even against a defense that cannot be broken outright. Not in endless defense. The "pressure"
-## modifier replaces it for one side.
+## pays off even against a defense that cannot be broken outright. It starts PRESSURE_START seconds into the
+## battle and takes PRESSURE_RAMP more to reach that rate: it ends long battles without adding to an early lead
+## (docs/GAME_HEALTH.md). Not in endless defense. The "pressure" modifier is one side's rate from the first
+## second instead.
 const TERRITORY_PRESSURE := 10.0
+const PRESSURE_START := 90.0
+const PRESSURE_RAMP := 30.0
+
+## The share of TERRITORY_PRESSURE in force `seconds` into a battle: 0 before it starts, then up to 1.
+static func pressure_share(seconds: float) -> float:
+	return clampf((seconds - PRESSURE_START) / PRESSURE_RAMP, 0.0, 1.0)
 
 ## From a snapshot, what territory pressure does now (as the engine works it out, at the standard rate):
 ## {"drain": [health a second base 0 loses, base 1 loses], "fronts": [blue's foremost x or -INF, red's or INF],
-## "depth": [how deep each side reaches past the middle, 0..1]}. For the battle screen.
+## "depth": [how deep each side reaches past the middle, 0..1], "share": pressure_share now}. For the battle
+## screen.
 static func pressure_state(snapshot: Dictionary) -> Dictionary:
-	var state := {"drain": [0.0, 0.0], "fronts": [-INF, INF], "depth": [0.0, 0.0]}
+	var state := {"drain": [0.0, 0.0], "fronts": [-INF, INF], "depth": [0.0, 0.0], "share": pressure_share(float(snapshot.get("elapsed", 0.0)))}
 	var shelter = snapshot.get("shelter", [])
 	if (shelter is Array and shelter.size() == 2 and (float(shelter[0]) > 0.0 or float(shelter[1]) > 0.0)) or int(snapshot.get("winner", -1)) != -1:
 		return state
@@ -176,7 +185,7 @@ static func pressure_state(snapshot: Dictionary) -> Dictionary:
 			continue
 		var depth := clampf(((front - middle) if side == 0 else (middle - front)) / half, 0.0, 1.0)
 		state.depth[side] = depth
-		state.drain[1 - side] = TERRITORY_PRESSURE * depth
+		state.drain[1 - side] = TERRITORY_PRESSURE * float(state.share) * depth
 	return state
 ## The battle rules live only in the native engine (native/src, class BattleCore). A library is used only when
 ## it was built from the engine source this game data expects: its rules_hash() equals BattleRulesHash.HASH (a
@@ -269,6 +278,8 @@ static func native_constants() -> Dictionary:
 		"FORMATION_RANGED_MIN": FORMATION_RANGED_MIN,
 		"FORMATION_RANGED_MAX": FORMATION_RANGED_MAX,
 		"TERRITORY_PRESSURE": TERRITORY_PRESSURE,
+		"PRESSURE_START": PRESSURE_START,
+		"PRESSURE_RAMP": PRESSURE_RAMP,
 		"BLUE_BUILD_MIN": BLUE_BUILD_MIN,
 		"BLUE_BUILD_MAX": BLUE_BUILD_MAX,
 		"RED_BUILD_MIN": RED_BUILD_MIN,

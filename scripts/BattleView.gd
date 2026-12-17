@@ -707,13 +707,17 @@ func _draw_ground(lane_y: float) -> void:
 
 ## Territory pressure (BattleModel.TERRITORY_PRESSURE): the ground a side holds past the middle is painted in
 ## its colour, stronger the deeper it reaches, with chevrons marching toward the enemy base and a glowing edge at
-## the front; the middle marker lights up while anyone presses.
+## the front; the middle marker lights up while anyone presses. Nothing before pressure starts; fainter while it
+## builds up.
 func _draw_pressure(lane_y: float) -> void:
+	var share := float(pressure.get("share", 0.0))
+	if share <= 0.0:
+		return
 	var middle := (BattleModel.FIELD_LEFT + BattleModel.FIELD_RIGHT) * 0.5
 	var mid_x := world_to_screen_x(middle)
 	var top := lane_y - 22.0
 	var bottom := lane_y + 40.0
-	var pulse := 0.8 + 0.2 * sin(animation_time * 4.0)
+	var pulse := (0.8 + 0.2 * sin(animation_time * 4.0)) * (0.4 + 0.6 * share)
 	for world_side in 2:
 		var depth := float(pressure.depth[world_side])
 		if depth <= 0.0:
