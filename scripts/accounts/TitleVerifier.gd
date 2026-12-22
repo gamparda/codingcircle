@@ -22,11 +22,14 @@ const MAX_SEGMENTS := 200
 const MAX_SEGMENT_COMMANDS := 20000
 const MAX_SEGMENT_TICKS := 30 * 3600 * 3
 const DT := 1.0 / 30.0
+## How far a resumed run's castle health may be from the save point: saves are text and lose the last digits.
+const SAVED_HP_SLACK := 0.001
 
 var kind := ""
 var account := ""
 var peer := 0
-## SHA-256 of the uploaded log, so the same log never pays twice.
+## Identifies the battle the server itself played out, so the same battle never pays twice, however its log
+## text is written (spaces, key order, extra fields). Set once the log is verified.
 var log_hash := ""
 ## {"ok": bool, "error": String, ...facts}; empty while running.
 var result: Dictionary = {}
@@ -39,7 +42,6 @@ static func create(job_kind: String, text: String, account_id: String, from_peer
 	job.kind = job_kind
 	job.account = account_id
 	job.peer = from_peer
-	job.log_hash = text.sha256_text()
 	# Without the battle engine nothing could be re-simulated: a battle would never advance and hold the queue
 	# until it ran out of ticks. Refused at once instead, so the player can send it again later.
 	if not BattleModel.native_available():
@@ -71,6 +73,9 @@ func step(budget_usec: int) -> bool:
 
 func _fail(error: String) -> void:
 	result = {"ok": false, "error": error}
+
+static func _battle_identity(facts: Array) -> String:
+	return JSON.stringify(facts).sha256_text()
 
 static func _canonical(value: Variant) -> String:
 	return JSON.stringify(JSON.parse_string(JSON.stringify(value)), "", true)
@@ -146,6 +151,7 @@ func _battle_step() -> bool:
 	if String(played.state_hash) != String(recorded.state_hash) or int(played.winner) != int(recorded.winner):
 		_fail("mismatch"); return false
 	var model: BattleModel = player.model
+	log_hash = _battle_identity([kind, int(_state.stage), String(_state.get("day", "")), int(played.ticks), String(played.state_hash)])
 	var won := int(played.winner) == 0
 	result = {"ok": true, "error": "", "won": won, "stage": int(_state.stage), "event": Progression.event_from_model(model, 0, kind)}
 	if kind == "campaign" and won:
@@ -280,13 +286,14 @@ func _segment_over(segment: Dictionary, saved: bool) -> bool:
 		_state.units[kind] = row
 	if saved:
 		var next: Dictionary = _state.segments[index + 1].start
-		if int(next.wave) != director.wave + 1 or _canonical(next.boons) != _canonical(director.boons) or float(next.base_hp) != float(model.base_hp[0]):
+		if int(next.wave) != director.wave + 1 or _canonical(next.boons) != _canonical(director.boons) or absf(float(next.base_hp) - float(model.base_hp[0])) > SAVED_HP_SLACK:
 			_fail("mismatch"); return false
 		_begin_segment(index + 1)
 		return not finished()
 	if String(segment.end) != "end" or int(_state.ticks) != int(segment.ticks):
 		_fail("mismatch"); return false
 	var waves: int = director.waves_cleared()
+	log_hash = _battle_identity([kind, int(_state.segments[0].start.seed), _state.segments.size(), int(_state.ticks), model.state_hash()])
 	result = {"ok": true, "error": "", "waves": waves, "flawless": float(_state.lowest) >= 0.5, "melee": bool(_state.melee),
 		"event": {"mode": "endless", "seconds": float(_state.seconds), "won": false, "units": _state.units, "waves": waves}}
 	return false

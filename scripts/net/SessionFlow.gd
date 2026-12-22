@@ -53,6 +53,7 @@ static func request_session_ready(main, ready: bool) -> void:
 	if not main.server_mode: return
 	var sender = main.multiplayer.get_remote_sender_id()
 	if not main.can_process_request(sender): return
+	if main.ranked_bans.has(String(main.sessions.peer_to_room.get(sender, ""))): return # both are ready until the bans are over
 	if main.sessions.set_ready(sender,ready): main._push_session(main.sessions.peer_to_room[sender])
 
 static func request_session_deck(main, units: Array, structures: Array) -> void:
@@ -76,8 +77,12 @@ static func request_session_start(main) -> void:
 	main._begin_session_match(sender, "session")
 
 static func _begin_session_match(main, owner_id: int, mode: String) -> void:
-	var match_id = main.registry.next_match_id; main.registry.next_match_id += 1
+	var match_id = main.registry.next_match_id
 	var ids: Array = main.sessions.start(owner_id,match_id)
+	if ids.size() != 2:
+		printerr("SESSION_MATCH_NOT_STARTED mode=%s" % mode)
+		return
+	main.registry.next_match_id += 1
 	var room: Dictionary = main.sessions.room_for(owner_id)
 	var model := BattleModel.new()
 	main.registry.matches[match_id] = ids.duplicate()
@@ -163,6 +168,7 @@ static func _cleanup_session_match(main, match_id: int) -> void:
 		if main.registry.get_match_id(int(id)) == match_id:
 			main.registry.peer_to_match.erase(id); main.registry.peer_to_side.erase(id)
 	main.registry.matches.erase(match_id); main.models.erase(match_id); main.replays.drop(match_id); main.rematch_ready.erase(match_id); main.session_matches.erase(match_id)
+	main.meta_matches.erase(match_id); main.ranked_matches.erase(match_id); main.cheated_matches.erase(match_id)
 
 static func _leave_session(main, peer_id: int, disconnected: bool = false, preserve_result: bool = false) -> void:
 	main.RankedFlow.forfeit(main, peer_id)

@@ -58,6 +58,7 @@
     "tests/live_room_list_test.gd",
     "tests/server_link_test.gd",
     "tests/ranked_wire_test.gd",
+    "tests/review_fixes_wire_test.gd",
     "tests/cloud_sync_test.gd",
     "tests/ranked_season_test.gd",
     "tests/local_play_test.gd",
@@ -110,6 +111,7 @@
   ],
   "security": [
     "tests/security_windows_updater.gd",
+    "tests/update_helper_path_test.gd",
     "tests/security_windows_download_test.py",
     "tests/security_linux_updater_test.py",
     "tests/security_windows_batch_test.py",

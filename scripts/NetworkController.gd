@@ -446,6 +446,7 @@ func _process(delta: float) -> void:
 	_expire_recovery()
 	_advance_persistence(delta)
 	AccountFlow.advance(self, delta)
+	accounts.advance(delta)
 	backup_elapsed += delta
 	if backup_elapsed >= BACKUP_CHECK_SECONDS:
 		backup_elapsed = 0.0
@@ -494,6 +495,9 @@ func _process(delta: float) -> void:
 	if step.snapshot_due:
 		for match_id in models.keys():
 			_broadcast_snapshot(int(match_id))
+
+func _exit_tree() -> void:
+	if server_mode: accounts.flush() # changes still waiting to be written together
 
 func _advance_client_connection(delta: float) -> void:
 	if client_reconnecting:
@@ -574,7 +578,7 @@ func _on_peer_disconnected(peer_id: int) -> void:
 	report_window_started.erase(peer_id)
 	upload_counts.erase(peer_id)
 	var session_peer: bool = sessions.peer_to_room.has(peer_id)
-	if session_peer and sessions.suspend(peer_id,Time.get_ticks_msec()+int(RECONNECT_GRACE*1000)):
+	if session_peer and sessions.suspend(peer_id,Time.get_ticks_msec()+sessions.reconnect_msec(peer_id,int(RECONNECT_GRACE*1000))):
 		_push_session(sessions.peer_to_room[peer_id])
 		lobby_pages.erase(peer_id); lobby_filters.erase(peer_id); join_challenges.erase(peer_id)
 		request_windows.erase(peer_id); release_peer_address(peer_id)
@@ -1247,6 +1251,7 @@ func _backup_state() -> void:
 		# Accounts whose deletion grace ended go for good, with their cloud saves.
 		for id in accounts.purge_withdrawn():
 			cloud.delete(String(id))
+		accounts.award_seasons() # a server that runs through the turn of the month hands them out too
 		accounts.flush()
 
 # ---------- Accounts (Google sign-in) ----------

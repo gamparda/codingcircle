@@ -40,7 +40,7 @@ static func request_wear(main, title: String) -> void:
 	if not main.server_mode or not main.can_process_request(sender): return
 	var id := _account(main, sender)
 	var error: String = "not_signed_in" if id.is_empty() else main.accounts.wear(id, title if title.is_empty() or Titles.valid_id(title) else "?")
-	if error.is_empty(): main.accounts.flush()
+	if error.is_empty(): main.accounts.flush_soon()
 	send_state(main, sender, error)
 
 static func request_appoint(main, nickname: String, enabled: bool) -> void:
@@ -102,7 +102,7 @@ static func advance(main) -> void:
 			if bool(outcome.won): granted = main.accounts.record_daily(job.account, String(outcome.day))
 		"endless":
 			granted = main.accounts.record_endless(job.account, int(outcome.waves), bool(outcome.flawless), bool(outcome.melee))
-	main.accounts.flush()
+	main.accounts.flush_soon()
 	print("TITLE_VERIFIED kind=%s granted=%d" % [job.kind, granted.size()])
 	# The battle also counts for gold, quests, the pass and battle time (once per log).
 	if outcome.get("event") is Dictionary:

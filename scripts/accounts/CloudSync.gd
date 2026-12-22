@@ -2,6 +2,7 @@ extends Node
 ## Keeps the signed-in account's progress on the server (CloudSaves) in step with this device. On each
 ## confirmed connection it loads the server copy and then:
 ##   - nothing stored yet, or only this device changed since the last sync -> upload this device's progress;
+##   - the server copy is older than the one this device was in step with (restored from a backup) -> upload;
 ##   - only the server copy changed (or this device has no progress yet)  -> load it here;
 ##   - both changed                                                       -> ask which one to keep.
 ## Afterwards changed progress is uploaded every CHECK_SECONDS outside battles. When the game runs offline
@@ -103,6 +104,8 @@ func _on_loaded(revision: int, text: String) -> void:
 		_mark_synced(revision, local.sha256_text())
 	elif revision == account.cloud_revision:
 		if dirty(): upload(revision)
+	elif revision < account.cloud_revision:
+		upload(revision)
 	elif (not dirty() and account.cloud_revision > 0) or SaveData.is_fresh(main.save_data):
 		apply_server(revision, text)
 	else:

@@ -75,8 +75,6 @@ func _init() -> void:
 			var helper_batch: String = UpdateManager.build_update_helper_batch(
 				first_name,
 				"catwar-update-0123456789abcdef0123456789abcdef.bak",
-				"C:\\Games\\Cat War\\CatWar.exe",
-				"C:\\Games\\Cat War",
 				"b".repeat(64),
 				"7777&calc"
 			)

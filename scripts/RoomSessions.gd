@@ -1,6 +1,8 @@
 extends RefCounted
 
 const MAX_NICKNAME := 16
+## How long one player's lost connections may hold up a battle in total. After that a new disconnect loses it.
+const MAX_PAUSE_MSEC := 60000
 var rooms: Dictionary = {}
 var peer_to_room: Dictionary = {}
 
@@ -33,7 +35,7 @@ func create(peer_id: int, code: String, title: String, nickname: String, salt: S
 	return true
 
 func _member(nickname: String, role: String, deck: Dictionary, ready: bool = false) -> Dictionary:
-	return {"nickname":nickname,"role":role,"ready":ready,"returned":true,"deck":deck.duplicate(true),"connected":true,"reconnect_deadline":0,"reconnect_hash":""}
+	return {"nickname":nickname,"role":role,"ready":ready,"returned":true,"deck":deck.duplicate(true),"connected":true,"reconnect_deadline":0,"reconnect_hash":"","suspended_at":0,"paused_msec":0}
 
 func players(room: Dictionary) -> Array:
 	var result: Array = []
@@ -95,7 +97,7 @@ func start(peer_id: int, match_id: int) -> Array:
 	if not can_start(peer_id): return []
 	var room := room_for(peer_id)
 	room.phase = "playing"; room.match_id = match_id
-	for member in room.members.values(): member.returned = false
+	for member in room.members.values(): member.returned = false; member.paused_msec = 0
 	return players(room)
 
 func finish(code: String) -> void:
@@ -123,11 +125,19 @@ func issue_reconnect_token(peer_id: int) -> String:
 	room.members[peer_id].reconnect_hash = token.sha256_text()
 	return token
 
+## The time a player who just lost the connection gets to come back: `grace`, or what is left of the battle's
+## MAX_PAUSE_MSEC. Spectators, waiting rooms and finished battles hold nobody up.
+func reconnect_msec(peer_id: int, grace: int) -> int:
+	var room := room_for(peer_id)
+	if room.is_empty() or room.phase != "playing" or room.members[peer_id].role != "player": return grace
+	return clampi(MAX_PAUSE_MSEC - int(room.members[peer_id].paused_msec), 0, grace)
+
 func suspend(peer_id: int, deadline: int) -> bool:
 	var room := room_for(peer_id)
 	if room.is_empty() or room.members[peer_id].reconnect_hash.is_empty(): return false
 	room.members[peer_id].connected = false
 	room.members[peer_id].reconnect_deadline = deadline
+	room.members[peer_id].suspended_at = Time.get_ticks_msec()
 	return true
 
 func resume(code: String, token: String, new_peer: int, now: int) -> int:
@@ -139,6 +149,7 @@ func resume(code: String, token: String, new_peer: int, now: int) -> int:
 		if member.reconnect_hash.is_empty() or not equal_secret(member.reconnect_hash,token.sha256_text()): continue
 		member.reconnect_hash = "" # Consume before rekeying membership.
 		member.connected = true; member.reconnect_deadline = 0
+		if room.phase == "playing": member.paused_msec = int(member.paused_msec) + maxi(0, now - int(member.suspended_at))
 		var rebound := {}
 		for id in room.members: rebound[new_peer if id==old_peer else id] = room.members[id]
 		room.members = rebound

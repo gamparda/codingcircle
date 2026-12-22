@@ -145,6 +145,8 @@ var battle_report_state: Dictionary = {} # navigation only; reset for each match
 var client_purchase_gates: Dictionary = {}
 var unit_purchase_hold := UnitPurchaseHold.new()
 var latest_resources := 0.0
+## When the purchase cards were last brought up to date (BattleFlow.hud_due).
+var hud_refreshed_msec := 0
 var rage_sfx_player: AudioStreamPlayer
 var last_rage_sfx_msec := -1000
 var running_as_server := false
@@ -417,7 +419,7 @@ func _process(delta: float) -> void:
 		var active_gate := false
 		for deadline in client_purchase_gates.values():
 			if float(deadline)>Time.get_ticks_msec(): active_gate = true; break
-		if active_gate: _refresh_purchase_buttons(latest_resources)
+		if active_gate and BattleFlow.hud_due(self): _refresh_purchase_buttons(latest_resources)
 	if running_as_server:
 		_update_server_lifecycle(delta)
 		updater.set_safe_to_update(_server_can_update())
@@ -442,7 +444,7 @@ func _process(delta: float) -> void:
 				local_step_accumulator -= step
 		else: practice.advance(local_model,local_ai,battle_delta,own_side)
 		_on_combat_events(local_model.drain_combat_events())
-		_on_snapshot(local_model.snapshot())
+		BattleFlow._on_snapshot(self, local_model.snapshot(), true)
 		if not endless_run.is_empty() and is_instance_valid(local_model): EndlessFlow.refresh(self)
 	if battle_active and is_instance_valid(battle_view): battle_view.structure_inspection.sync(self)
 	unit_purchase_hold.advance(self)

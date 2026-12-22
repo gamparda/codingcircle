@@ -10,6 +10,8 @@ const NONCE_SECONDS := 300
 const SIGN_UP_SECONDS := 300
 const JWKS_REFRESH_SECONDS := 3600.0
 const JWKS_RETRY_SECONDS := 60.0
+## The same while a login waits for a key the server does not know yet.
+const JWKS_WAITING_SECONDS := 5.0
 const MAX_PENDING_LOGINS := 64
 const RESULT_KEYS := ["action", "error", "session", "nickname"]
 const ACTIONS := ["login", "create", "resume", "rename", "delete", "logout"]
@@ -37,23 +39,25 @@ static func configure(main, directory: String, fetch_keys: bool = true) -> void:
 
 static func advance(main, delta: float) -> void:
 	main.jwks_elapsed += delta
-	if main.jwks_elapsed >= JWKS_REFRESH_SECONDS:
-		refresh_keys(main, true)
+	if main.jwks_elapsed >= JWKS_REFRESH_SECONDS or not main.pending_logins.is_empty():
+		refresh_keys(main, true) # a login may have come too soon after the last fetch to ask again at once
 	var current := now()
 	for peer in main.account_nonces.keys():
 		if int(main.account_nonces[peer].expires) < current: main.account_nonces.erase(peer)
 	for peer in main.verified_subjects.keys():
 		if int(main.verified_subjects[peer].expires) < current: main.verified_subjects.erase(peer)
 
-## `force` asks again even if the keys are fresh (an unknown key ID), but never more than once a minute.
+## `force` asks again even if the keys are fresh (an unknown key ID), but never more than once a
+## minute, or once every JWKS_WAITING_SECONDS while a login waits for the answer.
 static func refresh_keys(main, force: bool) -> void:
 	if not is_instance_valid(main.jwks_http) or main.jwks_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
 		return
-	if main.jwks_elapsed < (JWKS_RETRY_SECONDS if force else JWKS_REFRESH_SECONDS) and not main.google.keys.is_empty():
+	var gap := JWKS_REFRESH_SECONDS if not force else (JWKS_RETRY_SECONDS if main.pending_logins.is_empty() else JWKS_WAITING_SECONDS)
+	if main.jwks_elapsed < gap and not main.google.keys.is_empty():
 		return
 	main.jwks_elapsed = 0.0
 	if main.jwks_http.request(main.google.JWKS_URL) != OK:
-		printerr("ACCOUNT_KEYS_FETCH_FAILED")
+		_on_keys(main, HTTPRequest.RESULT_CANT_CONNECT, 0, PackedByteArray()) # answers the waiting logins too
 
 static func _on_keys(main, result: int, code: int, body: PackedByteArray) -> void:
 	var loaded := 0
@@ -200,7 +204,7 @@ static func request_resume(main, session: String) -> void:
 	if id.is_empty():
 		_answer(main, sender, "resume", "expired"); return
 	main.peer_accounts[sender] = id
-	main.accounts.flush()
+	main.accounts.flush_soon()
 	_answer(main, sender, "resume", "", "", String(main.accounts.profile(id).nickname))
 
 static func request_rename(main, nickname: String) -> void:

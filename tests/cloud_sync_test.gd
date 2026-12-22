@@ -103,6 +103,15 @@ func run() -> void:
 	check(await wait_until(func(): return b.account.cloud_revision == 3), "the device's choice becomes revision 3")
 	check(int(JSON.parse_string(server.cloud.read(server.peer_accounts.values()[0]).data).stats.ai_matches) == 7, "the server holds the kept progress")
 
+	# The server lost its newest copy and restored an older one: the device that had it puts it back, unasked.
+	server.cloud_store_times.clear()
+	var account_id: String = server.peer_accounts.values()[0]
+	server.cloud.delete(account_id)
+	server.cloud.write(account_id, 0, "{\"stats\":{}}", now_unix())
+	check(b.cloud_sync.load_server(), "device B looks at the server copy again")
+	check(await wait_until(func(): return b.account.cloud_revision == 2 and b.cloud_sync.phase == "idle"), "an older server copy is replaced by the device's newer progress")
+	check(int(b.save_data.stats.ai_matches) == 7 and int(JSON.parse_string(server.cloud.read(account_id).data).stats.ai_matches) == 7, "no progress is lost on either side")
+
 	# Offline grace: a saved account plays offline for a week after the server last confirmed it.
 	ClientAccount.required_override = 1
 	var offline := ClientAccount.new()
@@ -125,6 +134,9 @@ func run() -> void:
 	DirAccess.remove_absolute(SaveData.recovery_dir(CloudSync.save_path))
 	if failures == 0: print("PASS: %d cloud sync checks" % checks)
 	quit(1 if failures else 0)
+
+func now_unix() -> int:
+	return int(Time.get_unix_time_from_system())
 
 func make_controller_server(directory: String, key: CryptoKey):
 	var holder := Node.new(); holder.name = "Server"; root.add_child(holder)

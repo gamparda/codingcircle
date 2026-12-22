@@ -41,7 +41,7 @@ static func credit(main, account: String, event: Dictionary, log_hash: String = 
 	var reward: Dictionary = main.accounts.apply_play(account, event, log_hash)
 	if reward.is_empty():
 		return reward
-	main.accounts.flush()
+	main.accounts.flush_soon()
 	for peer in _peers_of(main, account):
 		send_state(main, peer, "", reward)
 		if not reward.titles.is_empty():
@@ -59,7 +59,7 @@ static func request_buy(main, item: String) -> void:
 	var id := _account(main, sender)
 	var error: String = "not_signed_in" if id.is_empty() else main.accounts.buy(id, item if item.length() <= 40 else "")
 	if error.is_empty():
-		main.accounts.flush()
+		main.accounts.flush_soon()
 		print("META_BUY item=%s" % item)
 	send_state(main, sender, error)
 
@@ -69,7 +69,7 @@ static func request_equip(main, item: String, index: int) -> void:
 	var id := _account(main, sender)
 	var error: String = "not_signed_in" if id.is_empty() else main.accounts.equip(id, item if item.length() <= 40 else "", index)
 	if error.is_empty():
-		main.accounts.flush()
+		main.accounts.flush_soon()
 	send_state(main, sender, error)
 
 static func request_profile_card(main, nickname: String) -> void:

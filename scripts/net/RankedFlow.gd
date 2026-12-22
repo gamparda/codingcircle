@@ -107,19 +107,30 @@ static func request_ban(main, kind: String) -> void:
 static func advance(main) -> void:
 	for code in main.ranked_bans.keys():
 		var phase: Dictionary = main.ranked_bans[code]
-		if not phase.peers.all(func(peer): return main._peer_is_connected(int(peer))):
-			main.ranked_bans.erase(code)
-			for peer in phase.peers:
-				if main._peer_is_connected(int(peer)):
-					main._leave_session(int(peer))
-					main.receive_session_error.rpc_id(int(peer), "상대가 나가서 랭크 대전이 취소되었습니다.")
-					main.receive_quick_status.rpc_id(int(peer), "cancelled")
+		if not phase.peers.all(func(peer): return _in_bans(main, code, int(peer))):
+			_cancel_bans(main, code)
 			continue
 		if Time.get_ticks_msec() >= int(phase.deadline):
 			_finish_bans(main, code)
 
+static func _in_bans(main, code: String, peer: int) -> bool:
+	return main._peer_is_connected(peer) and String(main.sessions.peer_to_room.get(peer, "")) == code
+
+## A player left before the battle: the one still in the room goes back to the lobby and is told why.
+static func _cancel_bans(main, code: String) -> void:
+	var phase: Dictionary = main.ranked_bans.get(code, {})
+	main.ranked_bans.erase(code)
+	for peer in phase.get("peers", []):
+		if _in_bans(main, code, int(peer)):
+			main._leave_session(int(peer))
+			main.receive_session_error.rpc_id(int(peer), "상대가 나가서 랭크 대전이 취소되었습니다.")
+			main.receive_quick_status.rpc_id(int(peer), "cancelled")
+
 static func _finish_bans(main, code: String) -> void:
 	var phase: Dictionary = main.ranked_bans.get(code, {})
+	if not phase.is_empty() and not phase.peers.all(func(peer): return _in_bans(main, code, int(peer))):
+		_cancel_bans(main, code)
+		return
 	main.ranked_bans.erase(code)
 	if phase.is_empty() or not main.sessions.rooms.has(code):
 		return
@@ -183,20 +194,25 @@ static func settle(main, match_id: int, winner: int) -> void:
 		for peer in main.peer_accounts:
 			if String(main.peer_accounts[peer]) == String(accounts[side]) and main._peer_is_connected(int(peer)):
 				main.receive_ranked_result.rpc_id(int(peer), {"rating": rating, "delta": rating - int(before[side]), "outcome": outcome})
-	main.accounts.flush()
+	main.accounts.flush_soon()
 	if model != null:
 		main.ranked_stats.record(model, winner, main.accounts.current_season())
 		main.ranked_stats.flush()
 	print("RANKED_RESULT winner=%d" % winner)
 
-## A player leaving an unfinished ranked match loses it.
+## A player leaving an unfinished online match loses it: a ranked one settles both ratings, and the battle
+## counts for both players' gold, quests and battle time, as it does after a surrender.
 static func forfeit(main, peer: int) -> void:
 	var match_id: int = main.registry.get_match_id(peer)
-	if not main.ranked_matches.has(match_id) or not main.models.has(match_id) or main.models[match_id].winner != -1:
+	if not main.models.has(match_id) or main.models[match_id].winner != -1:
 		return
 	var side: int = main.registry.get_side(peer)
-	if side == 0 or side == 1:
-		settle(main, match_id, 1 - side)
+	if side != 0 and side != 1:
+		return
+	settle(main, match_id, 1 - side)
+	if main.session_matches.has(match_id):
+		main.models[match_id].winner = 1 - side
+		main.MetaFlow.on_match_finished(main, match_id)
 
 # ---------- profile and reports ----------
 

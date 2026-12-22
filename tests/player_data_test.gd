@@ -82,6 +82,30 @@ func _initialize() -> void:
 	check(reports.prune(now + ReportLog.KEEP_SECONDS + day / 2) == ReportLog.DAILY_LIMIT, "reports older than a year are deleted")
 	check(FileAccess.get_file_as_string(dir.path_join("reports.jsonl")).strip_edges().split("\n").size() == 1, "the newer report stays")
 
+	# A damaged cloud save comes back from the newest readable backup and is never taken for "nothing stored".
+	var saves := dir.path_join("saves").path_join(alice.substr(0, 2))
+	cloud.write(alice, 0, "{\"a\":1}", now)
+	cloud.write(alice, 1, "{\"a\":2}", now)
+	ServerBackup.snapshot(dir, now + 100 * day)
+	cloud.write(alice, 2, "{\"a\":3}", now)
+	var broken := FileAccess.open(saves.path_join(alice + ".json"), FileAccess.WRITE)
+	broken.store_string("{\"revision\":3,\"da")
+	broken.close()
+	check(not cloud.write(alice, 0, "{\"new\":1}", now).ok, "an upload cannot replace a damaged save as if nothing were stored")
+	check(cloud.read(alice) == {"revision": 2, "updated": now, "data": "{\"a\":2}"}, "the save is restored from the backup")
+	check(Array(DirAccess.get_files_at(saves)).any(func(file): return String(file).contains(".corrupt-")), "the damaged save is kept for inspection")
+	cloud.delete(alice)
+	check(DirAccess.get_files_at(saves).is_empty(), "deleting an account's save removes the set-aside copy too")
+
+	# A device with only endless or expedition progress is not a new one.
+	var played := SaveData.default_data()
+	check(SaveData.is_fresh(played), "default progress is fresh")
+	played.runs.endless.runs = 1
+	check(not SaveData.is_fresh(played), "an endless record counts as progress")
+	played = SaveData.default_data()
+	played.runs.expedition.saved = {"act": 1}
+	check(not SaveData.is_fresh(played), "an expedition under way counts as progress")
+
 	# Elo.
 	check(Rating.updated(1000, 1000, 1.0, 20) == 1016 and Rating.updated(1000, 1000, 0.0, 20) == 984, "an even game moves 16 points")
 	check(Rating.updated(1000, 1000, 1.0, 0) == 1024, "new players move faster")

@@ -101,7 +101,7 @@ static func _write_log(data: Dictionary) -> void:
 		return
 	var file := FileAccess.open(log_path, FileAccess.WRITE)
 	if file != null:
-		file.store_string(JSON.stringify(data))
+		file.store_string(JSON.stringify(data, "", true, true)) # every digit: a resume must continue exactly from here
 
 static func _segment(main) -> Dictionary:
 	var log: Dictionary = main.endless_run.get("log", {})
@@ -254,7 +254,7 @@ static func record(main) -> Dictionary:
 	var log: Dictionary = run.get("log", {})
 	if not log.is_empty() and cleared >= LOG_MIN_WAVES:
 		log.segments.back().end = "end"
-		main.account.verify("endless", JSON.stringify(log))
+		main.account.verify("endless", JSON.stringify(log, "", true, true))
 	_write_log({})
 	return run.outcome
 

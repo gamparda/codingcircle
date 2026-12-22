@@ -81,11 +81,14 @@ func _roles_and_titles() -> void:
 	check(not TitleFlow.valid_state(state), "unknown titles are rejected")
 
 func _run_job(kind: String, data: Variant) -> Dictionary:
-	var job = TitleVerifier.create(kind, JSON.stringify(data), "acct", 2)
+	return _finished_job(kind, JSON.stringify(data)).result
+
+func _finished_job(kind: String, text: String) -> RefCounted:
+	var job = TitleVerifier.create(kind, text, "acct", 2)
 	var guard := 0
 	while not job.step(200000) and guard < 10000:
 		guard += 1
-	return job.result
+	return job
 
 ## Plays campaign stage 1 the way BattleFlow sets it up, with a simple scripted player, and records it.
 func _campaign_replay(version: int = -1) -> Dictionary:
@@ -123,6 +126,14 @@ func _campaign_proof() -> void:
 	check(int(replay.result.winner) == 0, "the scripted player wins stage 1")
 	var outcome := _run_job("campaign", replay)
 	check(bool(outcome.get("ok")) and bool(outcome.get("won")) and int(outcome.get("stars", 0)) >= 1, "a real campaign win is verified (%s)" % str(outcome))
+	# The same battle written another way is still the same battle: it pays once.
+	var rewritten: Dictionary = replay.duplicate(true)
+	rewritten["note"] = "again"
+	var paid := _store()
+	var winner_id: String = paid.create("sub-twice", "두번", 1).id
+	var first = _finished_job("campaign", JSON.stringify(replay))
+	var second = _finished_job("campaign", JSON.stringify(rewritten, "\t") + " ")
+	check(not paid.apply_play(winner_id, first.result.event, first.log_hash).is_empty() and bool(second.result.ok) and paid.apply_play(winner_id, second.result.event, second.log_hash).is_empty(), "one battle pays once, however its log is written")
 	var forged: Dictionary = replay.duplicate(true)
 	forged.result.winner = 0
 	forged.result.state_hash = "0".repeat(64)
@@ -189,6 +200,12 @@ func _endless_proof() -> void:
 	check(log.segments.size() == 2, "the run was saved and resumed once")
 	var outcome := _run_job("endless", log)
 	check(bool(outcome.get("ok")) and int(outcome.get("waves", -1)) == waves, "a resumed endless run is verified with its waves (%s vs %d)" % [str(outcome), waves])
+	var rounded: Dictionary = log.duplicate(true)
+	rounded.segments[1].start.base_hp = float(rounded.segments[1].start.base_hp) - 0.0000001
+	check(bool(_run_job("endless", rounded).get("ok")), "castle health that lost its last digits in the save still continues the run")
+	var healed: Dictionary = log.duplicate(true)
+	healed.segments[1].start.base_hp = float(healed.segments[1].start.base_hp) - 1.0
+	check(String(_run_job("endless", healed).get("error")) == "mismatch", "any other castle health is refused")
 	var stretched: Dictionary = log.duplicate(true)
 	stretched.segments[1].start.base_hp = BattleModel.BASE_MAX_HP
 	stretched.segments[1].start.wave = int(stretched.segments[1].start.wave) + 5

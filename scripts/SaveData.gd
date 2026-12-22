@@ -352,6 +352,10 @@ static func cloud_text(data: Dictionary) -> String:
 ## No progress worth keeping yet (a new install): a cloud save replaces it without asking.
 static func is_fresh(data: Dictionary) -> bool:
 	var stats: Dictionary = data.get("stats", {})
+	var runs: Dictionary = data.get("runs", {})
+	for mode in runs.values():
+		if int(mode.get("runs", 0)) > 0 or not mode.get("saved", {}).is_empty():
+			return false
 	return int(stats.get("ai_matches", 0)) == 0 and int(stats.get("online_completed", 0)) == 0 and int(data.get("campaign_unlocked", 1)) <= 1 \
 		and data.get("achievements", {}).is_empty() and data.get("daily", {}).is_empty() and data.get("weekly", {}).is_empty()
 

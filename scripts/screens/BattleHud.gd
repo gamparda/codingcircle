@@ -813,8 +813,7 @@ static func _battle_units(main) -> Array:
 	if main.local_ai_mode and is_instance_valid(main.local_model): return main.local_model.units_view()
 	return main.current_snapshot.get("units", [])
 
-static func _unit_population(main) -> Dictionary:
-	var values := _battle_units(main)
+static func _unit_population(main, values: Array) -> Dictionary:
 	var counts := {"occupied": values.size(), "sides": [BattleModel.side_count(values, 0), BattleModel.side_count(values, 1)], "living": [0, 0], "summons": [0, 0], "kinds": [{}, {}]}
 	for unit in values:
 		if float(unit.hp) <= 0.0: continue
@@ -957,6 +956,7 @@ static func _refresh_resource_income(main, resources: float, economy: Dictionary
 
 static func _refresh_purchase_buttons(main, resources: float) -> void:
 	main.latest_resources = resources
+	main.hud_refreshed_msec = Time.get_ticks_msec()
 	var awaiting_state: bool = not main.local_ai_mode and main.awaiting_battle_snapshot
 	if awaiting_state and is_instance_valid(main.resource_label):
 		main.resource_label.text = "동기화 중"
@@ -968,7 +968,10 @@ static func _refresh_purchase_buttons(main, resources: float) -> void:
 	var counts := BattleModel.structure_counts(main.current_snapshot.get("structures", []), main.own_side)
 	var elapsed := float(main.current_snapshot.get("elapsed", 0.0))
 	var timed := StructureLifetime.timed_structures(main.current_snapshot.get("structures", []), main.own_side)
-	var population := _unit_population(main)
+	var units := _battle_units(main) # once: each call builds the list again
+	var population := _unit_population(main, units)
+	var side_limit := _side_limit(main)
+	var field_limits: bool = not _field_limit_lifted(main)
 	_refresh_unit_population(main, population)
 	var own_name := "아군"
 	if main.network.client_is_spectator: own_name = "블루" if main.own_side == 0 else "레드"
@@ -1044,12 +1047,12 @@ static func _refresh_purchase_buttons(main, resources: float) -> void:
 		var expiration_wait := -1.0
 		var tooltip := String(button.get_meta("base_tooltip", ""))
 		if button.has_meta("unit_kind") and not awaiting_state:
-			if int(population.sides[main.own_side]) >= _side_limit(main):
+			if int(population.sides[main.own_side]) >= side_limit:
 				limit_error = _unit_limit_hint()
-				limit_state = "전장 한도 %d/%d" % [int(population.sides[main.own_side]), _side_limit(main)]
+				limit_state = "전장 한도 %d/%d" % [int(population.sides[main.own_side]), side_limit]
 			else:
 				var unit_kind := String(button.get_meta("unit_kind"))
-				limit_error = "" if _field_limit_lifted(main) else BattleModel.field_limit_error(_battle_units(main), main.own_side, unit_kind)
+				limit_error = BattleModel.field_limit_error(units, main.own_side, unit_kind) if field_limits else ""
 				if not limit_error.is_empty():
 					limit_state = "출전 중 %d/%d" % [BattleModel.field_limit(unit_kind), BattleModel.field_limit(unit_kind)]
 		if button.has_meta("structure_kind") and BattleModel.is_spell(String(button.get_meta("structure_kind"))):

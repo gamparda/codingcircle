@@ -14,6 +14,10 @@ const SESSION_SECONDS := 30 * 86400
 const MAX_SESSIONS := 5
 const MAX_ACCOUNTS := 200000
 const START_RATING := 1000
+## Seconds everyday changes wait before they are written together, and how many times longer than the last write
+## the wait is at least, so a large file never takes more than a small share of the server's time.
+const SAVE_DELAY := 2.0
+const SAVE_REST := 50.0
 ## Past seasons kept per account (newest first when shown).
 const SEASON_HISTORY := 24
 ## The hyper account (appoints super accounts): the account that already had the nickname whose SHA-256 is
@@ -58,6 +62,9 @@ var awarded_seasons: Array = []
 ## without its sessions}. Not in `accounts`, so they appear nowhere and cannot sign in until restored.
 var withdrawn: Dictionary = {}
 var dirty := false
+## Seconds until flush_soon()'s changes are written; negative when none wait.
+var save_due := -1.0
+var last_write_seconds := 0.0
 ## Unix time used instead of the clock (tests).
 var now_override := 0
 
@@ -617,12 +624,29 @@ func award_seasons() -> void:
 		awarded_seasons.append(season)
 		dirty = true
 
+## Everyday changes (gold, results, worn items) are written together a moment later: the whole file is rewritten
+## each time, which stops every battle for as long as it takes. Changes to the account itself use flush() at once.
+func flush_soon() -> void:
+	if save_due < 0.0 and dirty:
+		save_due = maxf(SAVE_DELAY, last_write_seconds * SAVE_REST)
+
+## Each server frame: writes the waiting changes once they are due.
+func advance(delta: float) -> void:
+	if save_due < 0.0:
+		return
+	save_due -= delta
+	if save_due < 0.0:
+		flush()
+
 ## Writes when changed. Returns false while the write keeps failing (the caller retries).
 func flush() -> bool:
+	save_due = -1.0
 	if path.is_empty() or not dirty:
 		return true
+	var started := Time.get_ticks_usec()
 	if ServerStats.write_json(path, {"salt": salt, "accounts": accounts, "awarded_seasons": awarded_seasons, "withdrawn": withdrawn}):
 		dirty = false
+	last_write_seconds = float(Time.get_ticks_usec() - started) / 1000000.0
 	return not dirty
 
 static func _hex(value: String, length: int) -> bool:

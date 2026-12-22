@@ -11,6 +11,10 @@ signal update_failed(message: String)
 signal restart_scheduled
 
 const BUILD_INFO_PATH := "res://build_info.json"
+const HELPER_EXECUTABLE_ENV := "CATWAR_UPDATE_EXECUTABLE"
+const HELPER_INSTALL_DIR_ENV := "CATWAR_UPDATE_INSTALL_DIR"
+const HELPER_EXECUTABLE := "\"%" + HELPER_EXECUTABLE_ENV + "%\""
+const HELPER_INSTALL_DIR := "\"%" + HELPER_INSTALL_DIR_ENV + "%\""
 const DEFAULT_UPDATE_URL := "https://gamparda.github.io/codingcircle/update.json"
 const OFFICIAL_DOWNLOAD_PREFIX := "https://gamparda.github.io/codingcircle/"
 const CHECK_INTERVAL := 60.0
@@ -267,7 +271,7 @@ func _schedule_install_and_restart() -> void:
 				var candidate_port := validated_port(arg.trim_prefix("--port="))
 				restart_port = str(candidate_port) if candidate_port != -1 else "7777"
 	var batch := build_update_helper_batch(
-		installer_path.get_file(), backup_name, executable, install_dir, expected_hash, restart_port
+		installer_path.get_file(), backup_name, expected_hash, restart_port
 	)
 	# One reinstall per published build per ten minutes, so an installer that does not bring the build cannot loop.
 	if not restart_port.is_empty():
@@ -285,6 +289,7 @@ func _schedule_install_and_restart() -> void:
 		return
 	helper.store_string(batch)
 	helper.close()
+	set_helper_paths(executable, install_dir)
 	var pid := OS.create_process("cmd.exe", ["/d", "/c", helper_path])
 	if pid <= 0:
 		DirAccess.remove_absolute(helper_path)
@@ -351,11 +356,12 @@ func _load_build_info() -> void:
 		current_commit = String(parsed.get("commit", current_commit))
 		update_url = String(parsed.get("update_url", update_url))
 
+## The helper that installs the update after the game quits. It names no folder itself: cmd.exe reads a batch
+## file in the PC's own code page, so a Korean Windows user name written into it would point nowhere. The two
+## paths come from the environment instead (set_helper_paths), which keeps every character.
 static func build_update_helper_batch(
 	installer_name: String,
 	backup_name: String,
-	executable: String,
-	install_dir: String,
 	expected_hash: String,
 	requested_port: String
 ) -> String:
@@ -376,32 +382,34 @@ static func build_update_helper_batch(
 	batch += "set \"INSTALLER=%~dp0" + installer_name + "\"\r\n"
 	batch += "set \"BACKUP=%~dp0" + backup_name + "\"\r\n"
 	batch += "timeout /t 2 /nobreak >nul\r\n"
-	batch += "robocopy.exe " + _batch_quote(install_dir) + " \"%BACKUP%\" /MIR /COPY:DAT /DCOPY:DAT /R:1 /W:1 /NFL /NDL /NJH /NJS /NP >nul\r\n"
+	batch += "robocopy.exe " + HELPER_INSTALL_DIR + " \"%BACKUP%\" /MIR /COPY:DAT /DCOPY:DAT /R:1 /W:1 /NFL /NDL /NJH /NJS /NP >nul\r\n"
 	batch += "if errorlevel 8 goto backup_failed\r\n"
 	batch += "certutil.exe -hashfile \"%INSTALLER%\" SHA256 | findstr.exe /i /x \"" + expected_hash + "\" >nul\r\n"
 	batch += "if errorlevel 1 goto rollback\r\n"
-	batch += "\"%INSTALLER%\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /DIR=" + _batch_quote(install_dir) + "\r\n"
+	batch += "\"%INSTALLER%\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /DIR=" + HELPER_INSTALL_DIR + "\r\n"
 	batch += "if errorlevel 1 goto rollback\r\n"
-	batch += "if not exist " + _batch_quote(executable) + " goto rollback\r\n"
-	batch += "start \"\" " + _batch_quote(executable) + restart_arguments + "\r\n"
+	batch += "if not exist " + HELPER_EXECUTABLE + " goto rollback\r\n"
+	batch += "start \"\" " + HELPER_EXECUTABLE + restart_arguments + "\r\n"
 	batch += "rmdir /s /q \"%BACKUP%\"\r\n"
 	batch += "del /q \"%INSTALLER%\"\r\n"
 	batch += "del /q \"%~f0\"\r\nexit /b 0\r\n"
 	batch += ":rollback\r\n"
-	batch += "robocopy.exe \"%BACKUP%\" " + _batch_quote(install_dir) + " /MIR /COPY:DAT /DCOPY:DAT /R:1 /W:1 /NFL /NDL /NJH /NJS /NP >nul\r\n"
+	batch += "robocopy.exe \"%BACKUP%\" " + HELPER_INSTALL_DIR + " /MIR /COPY:DAT /DCOPY:DAT /R:1 /W:1 /NFL /NDL /NJH /NJS /NP >nul\r\n"
 	batch += "if errorlevel 8 goto restore_failed\r\n"
-	batch += "if not exist " + _batch_quote(executable) + " goto restore_failed\r\n"
-	batch += "start \"\" " + _batch_quote(executable) + restart_arguments + "\r\n"
+	batch += "if not exist " + HELPER_EXECUTABLE + " goto restore_failed\r\n"
+	batch += "start \"\" " + HELPER_EXECUTABLE + restart_arguments + "\r\n"
 	batch += "rmdir /s /q \"%BACKUP%\"\r\n"
 	batch += "del /q \"%INSTALLER%\"\r\n"
 	batch += "del /q \"%~f0\"\r\nexit /b 1\r\n"
-	batch += ":backup_failed\r\nstart \"\" " + _batch_quote(executable) + restart_arguments + "\r\n"
+	batch += ":backup_failed\r\nstart \"\" " + HELPER_EXECUTABLE + restart_arguments + "\r\n"
 	batch += "rmdir /s /q \"%BACKUP%\" 2>nul\r\ndel /q \"%INSTALLER%\"\r\ndel /q \"%~f0\"\r\nexit /b 2\r\n"
 	batch += ":restore_failed\r\nexit /b 3\r\n"
 	return batch
 
-static func _batch_quote(value: String) -> String:
-	return "\"" + value.replace("%", "%%") + "\""
+## Hands the helper its two paths; programs started afterwards inherit them.
+static func set_helper_paths(executable: String, install_dir: String) -> void:
+	OS.set_environment(HELPER_EXECUTABLE_ENV, executable.replace("/", "\\"))
+	OS.set_environment(HELPER_INSTALL_DIR_ENV, install_dir.replace("/", "\\"))
 
 static func is_newer_version(remote: String, current: String) -> bool:
 	var remote_parts := remote.trim_prefix("v").split(".")

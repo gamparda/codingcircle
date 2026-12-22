@@ -272,7 +272,15 @@ static func _on_structure_placement_result(main, success: bool, error: String) -
 	main._refresh_structure_selection()
 	main._show_placement_status(Localization.text("건설 완료") if success else (error if not error.is_empty() else Localization.text("구조물을 설치하지 못했습니다.")))
 
-static func _on_snapshot(main, data: Dictionary) -> void:
+## The purchase cards and army counts change slowly but cost most of a solo battle's frame, so the running battle
+## brings them up to date this often. Anything the player does refreshes them at once.
+const HUD_REFRESH_MSEC := 80
+
+static func hud_due(main) -> bool:
+	return Time.get_ticks_msec() - main.hud_refreshed_msec >= HUD_REFRESH_MSEC
+
+## `every_frame`: the solo battle loop's own update, which leaves the cards alone until hud_due().
+static func _on_snapshot(main, data: Dictionary, every_frame: bool = false) -> void:
 	if not main.battle_active or not is_instance_valid(main.battle_view):
 		return
 	# A delayed live snapshot cannot reopen a confirmed result. New matches reset
@@ -314,7 +322,10 @@ static func _on_snapshot(main, data: Dictionary) -> void:
 		main.awaiting_battle_snapshot = false
 		if not main.network_paused and is_instance_valid(main.recovery_label):
 			main.recovery_label.text = ""
-	main._refresh_purchase_buttons(float(resources[main.own_side]))
+	if not every_frame or int(data.get("winner", -1)) != -1 or hud_due(main):
+		main._refresh_purchase_buttons(float(resources[main.own_side]))
+	else:
+		main.latest_resources = float(resources[main.own_side])
 	if main.local_ai_mode and main.tutorial_step == 2 and float(resources[main.own_side]) > main.tutorial_low_resource + 0.5:
 		main._tutorial_advance(2)
 	var maxima: Array = data.get("base_max_hp", [BattleModel.BASE_MAX_HP, BattleModel.BASE_MAX_HP])

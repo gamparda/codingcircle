@@ -34,6 +34,17 @@ func _initialize()->void:
 	check(NetworkController.valid_session_state(store.public_state("ABC234")),"populated spectator room passes wire validation")
 	var chatty: Dictionary = store.public_state("ABC234"); chatty["messages"] = []
 	check(not NetworkController.valid_session_state(chatty),"room state with a chat field is rejected")
+	# Lost connections may hold a battle up for a minute per player in total.
+	var clock:=Time.get_ticks_msec()
+	check(store.reconnect_msec(20,20000)==20000 and store.reconnect_msec(30,20000)==20000,"the first lost connection gets the whole grace")
+	store.rooms["ABC234"].members[20].paused_msec=50000
+	var token:=store.issue_reconnect_token(20)
+	check(store.reconnect_msec(20,20000)==10000 and store.suspend(20,clock+10000),"later ones get what is left of the minute")
+	check(store.resume("ABC234",token,21,clock+9000)==20 and store.reconnect_msec(21,20000)<=1500 and store.reconnect_msec(10,20000)==20000,"time away adds up for that player only and survives the new connection")
+	store.rooms["ABC234"].members[21].paused_msec=90000
+	check(store.reconnect_msec(21,20000)==0,"with the minute used up a lost connection loses at once")
+	token=store.issue_reconnect_token(21)
+	store.suspend(21,clock+20000); store.resume("ABC234",token,20,clock)
 	store.finish("ABC234")
 	store.return_from_battle(10)
 	check(store.rooms["ABC234"].phase=="finished","one player's return does not restart early")

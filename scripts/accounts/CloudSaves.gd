@@ -2,9 +2,11 @@ extends RefCounted
 ## Each account's game progress on the server: one file per account under <state>/saves/<id[0:2]>/<id>.json,
 ## written atomically, holding {"revision", "updated", "data"} where `data` is the portable save text the
 ## client sent (SaveData.cloud_text). Writes are compare-and-swap on the revision, so two devices cannot
-## silently overwrite each other.
+## silently overwrite each other. A damaged file is set aside and the newest daily backup takes its place
+## (ServerBackup); it is never treated as "nothing stored", which would let the next upload replace it.
 
 const ServerStats = preload("res://scripts/ServerStats.gd")
+const ServerBackup = preload("res://scripts/ServerBackup.gd")
 
 const DIR_NAME := "saves"
 const MAX_BYTES := 512 * 1024
@@ -22,8 +24,8 @@ func read(id: String) -> Dictionary:
 	var empty := {"revision": 0, "updated": 0, "data": ""}
 	if root.is_empty() or id.is_empty():
 		return empty
-	var stored = ServerStats.read_json(_path(id))
-	if not stored is Dictionary or not stored.get("data") is String or not (stored.get("revision") is int or stored.get("revision") is float):
+	var stored = ServerBackup.read_store(_path(id), -1, root.get_base_dir(), _readable).value
+	if stored == null:
 		return empty
 	return {"revision": int(stored.revision), "updated": int(stored.get("updated", 0)), "data": String(stored.data)}
 
@@ -44,6 +46,16 @@ func write(id: String, expected: int, text: String, now: int) -> Dictionary:
 		return {"ok": false, "revision": expected, "error": "storage"}
 	return {"ok": true, "revision": revision, "error": ""}
 
+static func _readable(stored: Variant) -> bool:
+	return stored is Dictionary and stored.get("data") is String and (stored.get("revision") is int or stored.get("revision") is float) \
+		and JSON.parse_string(stored.data) is Dictionary
+
 func delete(id: String) -> void:
-	if not root.is_empty() and not id.is_empty():
-		DirAccess.remove_absolute(_path(id))
+	if root.is_empty() or id.is_empty():
+		return
+	var folder := _path(id).get_base_dir()
+	if not DirAccess.dir_exists_absolute(folder):
+		return
+	for file in DirAccess.get_files_at(folder):
+		if file.begins_with(id + ".json"): # copies set aside as damaged go too
+			DirAccess.remove_absolute(folder.path_join(file))
