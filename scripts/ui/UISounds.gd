@@ -1,9 +1,14 @@
 extends RefCounted
-## Interface sound effects, synthesised at runtime (no audio files to ship or license).
+## Interface sound effects, synthesised at runtime; only the result music is recorded audio.
 ## UISounds.play("click") from anywhere; a small voice pool lives under the scene-tree root.
 
 const RATE := 22050
 const VOICES := 6
+## Made by 박준서 for the result screen (100 and 90 BPM); tools/boost_wav.py raised their volume.
+const RECORDED := {
+	"result_victory": preload("res://assets/audio/result_victory.wav"),
+	"result_defeat": preload("res://assets/audio/result_defeat.wav"),
+}
 const MIN_GAP_MSEC := {"hover": 70, "toggle": 40}
 
 static var _streams: Dictionary = {}
@@ -44,6 +49,8 @@ static func _free_voice() -> AudioStreamPlayer:
 	return null
 
 static func stream(kind: String) -> AudioStreamWAV:
+	if RECORDED.has(kind):
+		return RECORDED[kind]
 	if _streams.has(kind):
 		return _streams[kind]
 	var samples: PackedFloat32Array
@@ -56,7 +63,6 @@ static func stream(kind: String) -> AudioStreamWAV:
 		"error": samples = _tone(190.0, 160.0, 0.16, 0.5, 0.55)
 		"start": samples = _mix([_sweep_noise(0.45, 0.35), _sequence([[196.0, 0.15], [294.0, 0.15], [392.0, 0.3]], 0.35)])
 		"victory": samples = _sequence([[523.0, 0.11], [659.0, 0.11], [784.0, 0.11], [1047.0, 0.38]], 0.5)
-		"defeat": samples = _sequence([[392.0, 0.18], [330.0, 0.18], [262.0, 0.42]], 0.45)
 		_: samples = _tone(600.0, 600.0, 0.05, 0.3, 0.0)
 	var wav := _to_stream(samples)
 	_streams[kind] = wav

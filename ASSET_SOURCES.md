@@ -25,3 +25,8 @@ The demon lord sheets `demon_lord_sheet.png` and `demon_lord_effects_sheet.png` 
   Downloaded from the Google Fonts repository (`ofl/blackhansans`). Used only for titles and big numbers; body text uses the system font.
 - `assets/ui/frame_board.png`, `plate_wood.png`, `plate_ember.png`, `plate_pressed.png`, `card_wood.png` — cut and
   composed from the project's own lobby art (`assets/lobby/lobby_panel.png`, `lobby_plank.png`) for the UI theme.
+
+## Result music
+
+- `assets/audio/result_victory.wav` (100 BPM) and `result_defeat.wav` (90 BPM) — made by 박준서, a member of the team,
+  for this game and supplied on 2026-12-23. `tools/boost_wav.py` made them louder (+6 dB and +2.5 dB, peaks limited to -1 dB).

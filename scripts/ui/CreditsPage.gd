@@ -15,7 +15,7 @@ const SECTIONS := [
 		["김도원", "디자인, 아이디어"],
 	]},
 	{"title": "Special Thanks", "lines": [["구준회", ""]]},
-	{"title": "음악", "lines": [["전투 BGM", "박준서 (직접 제작한 비트)"]]},
+	{"title": "음악", "lines": [["전투 BGM, 승리·패배 음악", "박준서 (직접 제작한 비트)"]]},
 	{"title": "개발 도구", "lines": [["코딩과 조사", "ChatGPT, Claude"]]},
 	{"title": "글꼴", "lines": [
 		["Black Han Sans", "© 2015 The Black Han Sans Project Authors · SIL Open Font License 1.1"],

@@ -92,6 +92,22 @@ static func base_fell(snapshot: Dictionary, winner: int) -> bool:
 		return false
 	return float(snapshot.get("base_hp", [1.0, 1.0])[1 - winner]) <= 0.0
 
+## How long the battle BGM makes way for the result music.
+const RESULT_MUSIC_SECONDS := 2.0
+
+## The win or loss music. The battle BGM has its own beat, so it fades out meanwhile and comes back after.
+static func _play_result_sound(main, winner: int, won: bool) -> void:
+	if winner == 2 and not won:
+		UIKit.UISounds.play("click", -6.0)
+		return
+	UIKit.UISounds.play("result_victory" if won else "result_defeat", 0.0)
+	if not is_instance_valid(main.bgm_player):
+		return
+	var fade: Tween = main.bgm_player.create_tween()
+	fade.tween_property(main.bgm_player, "volume_db", -60.0, 0.1)
+	fade.tween_interval(RESULT_MUSIC_SECONDS)
+	fade.tween_property(main.bgm_player, "volume_db", 0.0, 0.8).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+
 static func _show_result(main, winner: int) -> void:
 	if winner not in [0, 1, 2]:
 		return
@@ -170,7 +186,7 @@ static func _show_result(main, winner: int) -> void:
 	preload("res://scripts/screens/MetaHub.gd").attach_reward(main, screen, Vector2(350, maxf(6.0, overlay.position.y - 40.0)))
 	main.root_background.add_child(screen)
 	UIKit.reveal(overlay, 0.35, 18.0)
-	UIKit.UISounds.play("victory" if won else ("click" if winner == 2 else "defeat"), -6.0)
+	_play_result_sound(main, winner, won)
 	dim.modulate.a = 0.0
 	dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.3)
 	var inner := Control.new()
@@ -293,7 +309,10 @@ static func _show_result(main, winner: int) -> void:
 		toast.text = Localization.text("업적 달성!  ") + "   ".join(names)
 		inner.add_child(toast)
 		toast.place_center(290.0, notes_y + 32.0)
-		UIKit.UISounds.play("victory", -12.0)
+		# After the result music, not over it.
+		var chime := toast.create_tween()
+		chime.tween_interval(RESULT_MUSIC_SECONDS)
+		chime.tween_callback(UIKit.UISounds.play.bind("victory", -12.0))
 	var rematch_text := Localization.text("계속") if main.local_ai_mode and not main.expedition_run.is_empty() else Localization.text("다시 도전") if main.local_ai_mode else ("대기실로" if not main.network.client_session.is_empty() else Localization.text("재경기 준비"))
 	var rematch = main._styled_button(rematch_text, Color("#d0803a"), not advances) # after a win "다음 단계" is the main action
 	# A lost (or drawn) campaign battle offers trying again with another deck slot in the middle slot.
